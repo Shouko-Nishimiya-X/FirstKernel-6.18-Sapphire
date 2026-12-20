@@ -1982,7 +1982,8 @@ static void sx_tunables_defaults(struct sx_tunables *tunables, struct cpufreq_po
 {
 	tunables->up_rate_limit_us = 500;
 	tunables->down_rate_limit_us = 4000;
-	tunables->enabled = true;
+	/* off: plain schedutil mapping (util * 1.25) as the 5.15 sugov_ext did; the steep map made idle bursts reach the top step */
+	tunables->enabled = false;
 	tunables->use_slim_walt = true;
 	tunables->ravg_window_us = 20000;
 	tunables->target_load_thresh = 1024;
