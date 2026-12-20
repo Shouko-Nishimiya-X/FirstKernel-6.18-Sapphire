@@ -124,9 +124,9 @@ case "$LTO_MODE" in
     ;;
 esac
 
-if [ "$STAGE" = "all" ] || [ "$STAGE" = "gki" ]; then
-# Kernel version from the Makefile (ACK updates change it)
+# Kernel version from the Makefile (ACK updates change it); every STAGE needs it (modules checks kernel.release)
 KV="$(awk '/^VERSION =/{v=$3} /^PATCHLEVEL =/{p=$3} /^SUBLEVEL =/{s=$3} END{print v"."p"."s}' "$COMMON/Makefile")"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "gki" ]; then
 echo "=== Phase 1: Configure GKI ${KV} (VARIANT=$VARIANT, LTO=$LTO_MODE, LOCALVERSION=$LOCALVERSION) ==="
 cp -f "$ASSETS/gki_618.config" "$OUT/.config"
 "$COMMON/scripts/config" --file "$OUT/.config" \
