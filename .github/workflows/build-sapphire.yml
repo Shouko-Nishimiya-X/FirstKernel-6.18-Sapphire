@@ -21,7 +21,7 @@ on:
         type: choice
         options: [thin, full]
       localversion:
-        description: "Kernel LOCALVERSION (empty = the tree's)"
+        description: "Kernel LOCALVERSION (empty = -android17-8-gauto, i.e. 6.18.68-android17-8-g<sha>)"
         required: false
         default: ""
         type: string

@@ -5,7 +5,7 @@
 #   VARIANT          sukisu (default) | noksu
 #   STAGE            all (default) | gki | modules   (split for GitHub runners)
 #   LTO_MODE         thin (default) | full | none
-#   LOCALVERSION     default: the tree's (-FirstKernel)
+#   LOCALVERSION     default: -android17-8-gauto (uname -r = 6.18.68-android17-8-g<sha12>)
 #   SUKISU_REF       SukiSU-Ultra branch/tag/commit (default: main)
 #   CLANG_BIN KBUILD_TOOLS_BIN MAKE43_BIN   toolchain (see .github/actions)
 set -euo pipefail
