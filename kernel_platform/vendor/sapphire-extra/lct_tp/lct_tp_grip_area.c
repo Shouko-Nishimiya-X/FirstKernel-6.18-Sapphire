@@ -173,6 +173,10 @@ static ssize_t lct_proc_tp_grip_area_write(struct file *file, const char __user 
 	char *cmd = NULL;
 	int angle = 0;
 
+	/* an angle is at most "360\n"; refuse anything that is not a short number */
+	if (!size || size > 32)
+		return -EINVAL;
+
 	cmd = kzalloc(size + 1, GFP_KERNEL);
 	if (IS_ERR_OR_NULL(cmd))
 		return -ENOMEM;

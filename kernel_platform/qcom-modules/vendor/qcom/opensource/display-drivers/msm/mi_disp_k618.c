@@ -3558,9 +3558,13 @@ static int k618_wp(int id, char *out, size_t size)
 
 static int k618_open(struct inode *ino, struct file *f)
 {
-	struct k618_client *c = kzalloc(sizeof(*c), GFP_KERNEL);
+	struct k618_client *c;
 	unsigned long flags;
 
+	/* the node can show up a moment before init finishes and publishes g_mi */
+	if (!g_mi)
+		return -ENODEV;
+	c = kzalloc(sizeof(*c), GFP_KERNEL);
 	if (!c)
 		return -ENOMEM;
 	init_waitqueue_head(&c->event_wait);
@@ -3994,7 +3998,9 @@ void k618_mi_disp_attach(struct dsi_display *d)
 
 /* ---- init / exit (called from msm_drm module init/exit via the edits) ---- */
 
-int k618_mi_disp_init(void)
+static DEFINE_MUTEX(k618_init_lock);
+
+static int k618_mi_disp_init_locked(void)
 {
 	struct k618_mi *mi;
 	int rc, id;
@@ -4059,6 +4065,17 @@ err_region:
 	unregister_chrdev_region(mi->dev_id, 1);
 err_free:
 	kfree(mi);
+	return rc;
+}
+
+/* every DSI display probe calls this; serialise them so only one builds the device */
+int k618_mi_disp_init(void)
+{
+	int rc;
+
+	mutex_lock(&k618_init_lock);
+	rc = k618_mi_disp_init_locked();
+	mutex_unlock(&k618_init_lock);
 	return rc;
 }
 

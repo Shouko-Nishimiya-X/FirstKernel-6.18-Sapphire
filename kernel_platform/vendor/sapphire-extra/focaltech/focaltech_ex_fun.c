@@ -57,6 +57,7 @@
 #define PROC_GET_DRIVER_INFO					21
 #define PROC_NAME							   "ftxxxx-debug"
 #define PROC_BUF_SIZE						   256
+#define PROC_BUF_MAX						   (128 * 1024)	/* upper bound for a single user read/write */
 
 /*****************************************************************************
 * Private enumerations, structures and unions using typedef
@@ -102,6 +103,9 @@ static ssize_t fts_debug_write(
 		FTS_ERROR("apk proc count(%d) fail", buflen);
 		return -EINVAL;
 	}
+
+	if (buflen > PROC_BUF_MAX)
+		return -EINVAL;
 
 	if (buflen > PROC_BUF_SIZE) {
 		writebuf = (u8 *)kzalloc(buflen * sizeof(u8), GFP_KERNEL);
@@ -249,6 +253,9 @@ static ssize_t fts_debug_read(
 		return -EINVAL;
 	}
 
+	if (buflen > PROC_BUF_MAX)
+		return -EINVAL;
+
 	if (buflen > PROC_BUF_SIZE) {
 		readbuf = (u8 *)kzalloc(buflen * sizeof(u8), GFP_KERNEL);
 		if (NULL == readbuf) {
@@ -334,6 +341,9 @@ static int fts_debug_write(
 		FTS_ERROR("apk proc wirte count(%d) fail", buflen);
 		return -EINVAL;
 	}
+
+	if (buflen > PROC_BUF_MAX)
+		return -EINVAL;
 
 	if (buflen > PROC_BUF_SIZE) {
 		writebuf = (u8 *)kzalloc(buflen * sizeof(u8), GFP_KERNEL);
@@ -476,6 +486,9 @@ static int fts_debug_read(
 		return -EINVAL;
 	}
 
+	if (buflen > PROC_BUF_MAX)
+		return -EINVAL;
+
 	if (buflen > PROC_BUF_SIZE) {
 		readbuf = (u8 *)kzalloc(buflen * sizeof(u8), GFP_KERNEL);
 		if (NULL == readbuf) {
@@ -608,13 +621,13 @@ int fts_create_apk_debug_channel(struct fts_ts_data *ts_data)
 {
 	struct ftxxxx_proc *proc = &ts_data->proc;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0))
-	proc->proc_entry = proc_create_data(PROC_NAME, 0777, NULL, &fts_proc_fops, ts_data);
+	proc->proc_entry = proc_create_data(PROC_NAME, 0660, NULL, &fts_proc_fops, ts_data);
 	if (NULL == proc->proc_entry) {
 		FTS_ERROR("create proc entry fail");
 		return -ENOMEM;
 	}
 #else
-	proc->proc_entry = create_proc_entry(PROC_NAME, 0777, NULL);
+	proc->proc_entry = create_proc_entry(PROC_NAME, 0660, NULL);
 	if (NULL == proc->proc_entry) {
 		FTS_ERROR("create proc entry fail");
 		return -ENOMEM;
@@ -625,7 +638,7 @@ int fts_create_apk_debug_channel(struct fts_ts_data *ts_data)
 
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0))
-	ts_data->proc_ta.proc_entry = proc_create_data("fts_ta", 0777, NULL, \
+	ts_data->proc_ta.proc_entry = proc_create_data("fts_ta", 0660, NULL, \
 								  &fts_procta_fops, ts_data);
 	if (!ts_data->proc_ta.proc_entry) {
 		FTS_ERROR("create proc_ta entry fail");

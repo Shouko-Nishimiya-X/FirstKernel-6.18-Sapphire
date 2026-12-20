@@ -76,8 +76,9 @@ static void tp_selftest_work_func(void);
 static ssize_t tp_selftest_proc_write(struct file *file, const char __user *buf, size_t size, loff_t *ppos)
 {
 	char tmp_data[64] = {0};
+	size_t len = min(size, sizeof(tmp_data) - 1);
 
-	if(copy_from_user(tmp_data, buf, size)) {
+	if (copy_from_user(tmp_data, buf, len)) {
 		TP_LOGE("copy_from_user() fail.\n");
 		return -EFAULT;
 	}
@@ -188,7 +189,7 @@ int init_lct_tp_selftest(tp_selftest_callback_t callback)
 {
 	tp_selftest_callback_func = callback;
 
-	tp_selftest_proc = proc_create_data(TP_SELF_TEST_PROC_FILE, 0666, NULL, &tp_selftest_proc_fops, NULL);
+	tp_selftest_proc = proc_create_data(TP_SELF_TEST_PROC_FILE, 0660, NULL, &tp_selftest_proc_fops, NULL);
 	if (IS_ERR_OR_NULL(tp_selftest_proc)) {
 		TP_LOGW("create /proc/%s failed\n", TP_SELF_TEST_PROC_FILE);
 		return -1;
