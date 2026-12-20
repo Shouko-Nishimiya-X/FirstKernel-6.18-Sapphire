@@ -265,7 +265,7 @@ def main() -> int:
                       f'\t{{ .compatible = "{before}",',
                       f'\t{{ .compatible = "{compatible}", .data = &{resource}}},')
 
-    # The target intentionally replaces downstream WALT with schedutilmium.
+    # The target intentionally replaces downstream WALT with sugov_ext.
     # Registry dependencies are unconditional build-graph edges even when
     # CONFIG_SCHED_WALT=n, so remove those edges while retaining each driver's
     # normal Kconfig/IS_ENABLED guards.

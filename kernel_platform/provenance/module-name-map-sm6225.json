@@ -12,7 +12,7 @@
   "builtins": {
     "sched-walt.ko": {
       "config": "CONFIG_CPU_FREQ_GOV_SUGOV_EXT=y",
-      "reason": "WALT is replaced by the built-in schedutilmium/EAS path"
+      "reason": "WALT is replaced by the built-in sugov_ext/EAS path"
     },
     "regmap-spmi.ko": {
       "config": "CONFIG_REGMAP_SPMI=y",

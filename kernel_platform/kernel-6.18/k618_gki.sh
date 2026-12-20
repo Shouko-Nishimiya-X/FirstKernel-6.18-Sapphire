@@ -53,7 +53,7 @@ fi
 # "walt" as a governor name: the bootloader's command line sets cpufreq.default_governor=performance
 # (the phone boots at full speed) and the vendor's post-boot script then writes "walt" into every
 # policy's scaling_governor, which 6.18 without WALT refuses, so the CPUs would stay at full speed.
-# k618_sched.py builds schedutilmium in (this project's cpufreq governor, first written for the
+# k618_sched.py builds sugov_ext in (this project's cpufreq governor, first written for the
 # phone's 5.15 kernel, with the values its tuning module wrote there), makes "walt" select it, keeps
 # EAS on with it (cpufreq.walt_governor=schedutil on the command line: schedutil instead), and takes
 # out the older "walt -> schedutil" edit of find_governor() where an earlier build left it. Before

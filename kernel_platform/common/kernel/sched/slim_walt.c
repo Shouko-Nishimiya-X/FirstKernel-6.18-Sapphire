@@ -5,7 +5,7 @@
  * A light stand-in for window-assisted load tracking: at every tick the time since the tick
  * before is booked as busy if the CPU has anything runnable at that moment, and the busy share of
  * the last complete window (20 ms) is the CPU's load. The rule itself is in sugov_ext_math.h; this
- * file is where it is fed and read. The schedutilmium governor (cpufreq_sugov_ext.c) is the reader
+ * file is where it is fed and read. The sugov_ext governor (cpufreq_sugov_ext.c) is the reader
  * while its "refined" is 0.
  *
  * The tick is only looked at while somebody wants the result (slim_walt_get()): with another

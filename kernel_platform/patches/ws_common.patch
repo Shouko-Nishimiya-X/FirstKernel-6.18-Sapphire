@@ -774,7 +774,7 @@ index 453fce50c..79fb2ff8a 100644
  	  If in doubt, say N.
  
 +config CPU_FREQ_GOV_SUGOV_EXT
-+	bool "'schedutilmium' cpufreq policy governor"
++	bool "'sugov_ext' cpufreq policy governor"
 +	depends on CPU_FREQ_GOV_SCHEDUTIL && ANDROID_VENDOR_HOOKS
 +	select CPU_FREQ_GOV_ATTR_SET
 +	select IRQ_WORK
@@ -823,10 +823,10 @@ index bdb5ea40c..b8e11b6fa 100644
 +/*
 + * k618: what "walt" means while no governor of that name is registered (kernel-6.18/k618_sched.py).
 + * The vendor's post-boot script writes "walt" into every policy's scaling_governor, and 6.18 has no
-+ * WALT: it means schedutilmium, or the governor cpufreq.walt_governor= names on the command line
++ * WALT: it means sugov_ext, or the governor cpufreq.walt_governor= names on the command line
 + * (cpufreq.walt_governor=schedutil: the stock one) -- schedutil where that one is not there.
 + */
-+static char walt_governor[CPUFREQ_NAME_LEN] = "schedutilmium";
++static char walt_governor[CPUFREQ_NAME_LEN] = "sugov_ext";
 +module_param_string(walt_governor, walt_governor, CPUFREQ_NAME_LEN, 0444);
 +
 +static struct cpufreq_governor *k618_walt_governor(void)
@@ -844,7 +844,7 @@ index bdb5ea40c..b8e11b6fa 100644
  
  	mutex_lock(&cpufreq_governor_mutex);
  	t = find_governor(str_governor);
-+	/* k618: "walt" is schedutilmium, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
++	/* k618: "walt" is sugov_ext, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
 +	if (!t && !strncasecmp(str_governor, "walt", CPUFREQ_NAME_LEN))
 +		t = k618_walt_governor();
  	if (!t)
@@ -862,7 +862,7 @@ index 000000000..97dd29e27
 + *
 + * A machine like QEMU's has no cpufreq driver, and without one no governor ever runs. This
 + * registers one that changes nothing but its own record of what it was told, for the boot
-+ * test of the schedutilmium governor (kernel-6.18/k618_sugov_test.c). It does nothing at all
++ * test of the sugov_ext governor (kernel-6.18/k618_sugov_test.c). It does nothing at all
 + * unless the kernel is booted with
 + *
 + *   cpufreq_testbench.enable=1
@@ -8514,7 +8514,7 @@ index 1c3707bb9..634853b14 100644
  obj-y += fair.o
  obj-y += build_policy.o
  obj-y += build_utility.o
-+# k618: schedutilmium and slim WALT, units of their own (kernel-6.18/k618_sched.py)
++# k618: sugov_ext and slim WALT, units of their own (kernel-6.18/k618_sched.py)
 +obj-$(CONFIG_CPU_FREQ_GOV_SUGOV_EXT) += cpufreq_sugov_ext.o slim_walt.o
  obj-$(CONFIG_ANDROID_VENDOR_HOOKS) += vendor_hooks.o
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
@@ -8568,7 +8568,7 @@ index 2619d8d85..4a5ce6305 100644
  #include <uapi/linux/sched/types.h>
  #include <trace/hooks/sched.h>
  #include "sched.h"
-+#include "sugov_ext.h"	/* k618: schedutilmium (kernel-6.18/k618_sched.py) */
++#include "sugov_ext.h"	/* k618: sugov_ext (kernel-6.18/k618_sched.py) */
  
  #define IOWAIT_BOOST_MIN	(SCHED_CAPACITY_SCALE / 8)
  
@@ -8577,7 +8577,7 @@ index 2619d8d85..4a5ce6305 100644
  bool sugov_is_governor(struct cpufreq_policy *policy)
  {
 -	return policy->governor == &schedutil_gov;
-+	/* k618: schedutilmium, on this governor's skeleton, is as good for EAS (kernel-6.18/k618_sched.py) */
++	/* k618: sugov_ext, on this governor's skeleton, is as good for EAS (kernel-6.18/k618_sched.py) */
 +	return policy->governor == &schedutil_gov || sugov_ext_is_governor(policy);
  }
  
@@ -8590,7 +8590,7 @@ index 000000000..a84824e98
 @@ -0,0 +1,2253 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
-+ * sugov_ext -- schedutilmium, a cpufreq governor on schedutil's skeleton (android17-6.18).
++ * sugov_ext -- sugov_ext, a cpufreq governor on schedutil's skeleton (android17-6.18).
 + *
 + * The governor this project first wrote for the phone's 5.15 kernel, with the same rules, ported to
 + * 6.18: where it copies schedutil's skeleton it follows 6.18's kernel/sched/cpufreq_schedutil.c,
@@ -10824,8 +10824,8 @@ index 000000000..a84824e98
 +	WRITE_ONCE(sg_policy->limits_changed, true);
 +}
 +
-+static struct cpufreq_governor schedutilmium_gov = {
-+	.name			= "schedutilmium",
++static struct cpufreq_governor sugov_ext_gov = {
++	.name			= "sugov_ext",
 +	.owner			= THIS_MODULE,
 +	.flags			= CPUFREQ_GOV_DYNAMIC_SWITCHING,
 +	.init			= sx_init,
@@ -10837,10 +10837,10 @@ index 000000000..a84824e98
 +
 +bool sugov_ext_is_governor(struct cpufreq_policy *policy)
 +{
-+	return policy->governor == &schedutilmium_gov;
++	return policy->governor == &sugov_ext_gov;
 +}
 +
-+cpufreq_governor_init(schedutilmium_gov);
++cpufreq_governor_init(sugov_ext_gov);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
 index 41e753d8b..4e8a1b1ba 100644
 --- a/kernel/sched/fair.c
@@ -10943,7 +10943,7 @@ index 000000000..36f52afaa
 + * A light stand-in for window-assisted load tracking: at every tick the time since the tick
 + * before is booked as busy if the CPU has anything runnable at that moment, and the busy share of
 + * the last complete window (20 ms) is the CPU's load. The rule itself is in sugov_ext_math.h; this
-+ * file is where it is fed and read. The schedutilmium governor (cpufreq_sugov_ext.c) is the reader
++ * file is where it is fed and read. The sugov_ext governor (cpufreq_sugov_ext.c) is the reader
 + * while its "refined" is 0.
 + *
 + * The tick is only looked at while somebody wants the result (slim_walt_get()): with another
@@ -11225,7 +11225,7 @@ index 000000000..7be3e3270
 @@ -0,0 +1,23 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
-+ * schedutilmium (cpufreq_sugov_ext.c) as the rest of the scheduler sees it. Declarations only, so
++ * sugov_ext (cpufreq_sugov_ext.c) as the rest of the scheduler sees it. Declarations only, so
 + * that a unit including this one keeps its types -- and the CRCs of its exports -- as they are.
 + */
 +#ifndef _KERNEL_SCHED_SUGOV_EXT_H
@@ -11236,7 +11236,7 @@ index 000000000..7be3e3270
 +struct cpufreq_policy;
 +
 +#ifdef CONFIG_CPU_FREQ_GOV_SUGOV_EXT
-+/* is @policy run by schedutilmium? EAS takes it as it takes schedutil (sugov_is_governor()) */
++/* is @policy run by sugov_ext? EAS takes it as it takes schedutil (sugov_is_governor()) */
 +bool sugov_ext_is_governor(struct cpufreq_policy *policy);
 +#else
 +static inline bool sugov_ext_is_governor(struct cpufreq_policy *policy)
@@ -11254,7 +11254,7 @@ index 000000000..8390b2c45
 @@ -0,0 +1,652 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
-+ * The arithmetic of the schedutilmium cpufreq governor and of slim WALT.
++ * The arithmetic of the sugov_ext cpufreq governor and of slim WALT.
 + *
 + * Nothing in here touches kernel state: each function works on what it is handed. That keeps
 + * the rules in one place where they can be read, and lets a host-side test compile this file
