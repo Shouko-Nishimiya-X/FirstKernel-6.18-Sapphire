@@ -4,7 +4,7 @@
  *
  * A machine like QEMU's has no cpufreq driver, and without one no governor ever runs. This
  * registers one that changes nothing but its own record of what it was told, for the boot
- * test of the schedutilmium governor (kernel-6.18/k618_sugov_test.c). It does nothing at all
+ * test of the sugov_ext governor (kernel-6.18/k618_sugov_test.c). It does nothing at all
  * unless the kernel is booted with
  *
  *   cpufreq_testbench.enable=1

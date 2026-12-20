@@ -518,7 +518,7 @@ bool update_other_load_avgs(struct rq *rq)
 		update_irq_load_avg(rq, 0);
 }
 
-/* Default to 16ms PELT half-life (multiplier 2) so EAS/schedutilmium react 2x faster to UI/Recents bursts. */
+/* Default to 16ms PELT half-life (multiplier 2) so EAS/sugov_ext react 2x faster to UI/Recents bursts. */
 __read_mostly unsigned int sched_pelt_lshift = 1;
 
 #ifdef CONFIG_SYSCTL

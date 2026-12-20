@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * sugov_ext -- schedutilmium, a cpufreq governor on schedutil's skeleton (android17-6.18).
+ * sugov_ext -- sugov_ext, a cpufreq governor on schedutil's skeleton (android17-6.18).
  *
  * The governor this project first wrote for the phone's 5.15 kernel, with the same rules, ported to
  * 6.18: where it copies schedutil's skeleton it follows 6.18's kernel/sched/cpufreq_schedutil.c,
@@ -2234,8 +2234,8 @@ static void sx_limits(struct cpufreq_policy *policy)
 	WRITE_ONCE(sg_policy->limits_changed, true);
 }
 
-static struct cpufreq_governor schedutilmium_gov = {
-	.name			= "schedutilmium",
+static struct cpufreq_governor sugov_ext_gov = {
+	.name			= "sugov_ext",
 	.owner			= THIS_MODULE,
 	.flags			= CPUFREQ_GOV_DYNAMIC_SWITCHING,
 	.init			= sx_init,
@@ -2247,7 +2247,7 @@ static struct cpufreq_governor schedutilmium_gov = {
 
 bool sugov_ext_is_governor(struct cpufreq_policy *policy)
 {
-	return policy->governor == &schedutilmium_gov;
+	return policy->governor == &sugov_ext_gov;
 }
 
-cpufreq_governor_init(schedutilmium_gov);
+cpufreq_governor_init(sugov_ext_gov);

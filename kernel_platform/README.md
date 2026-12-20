@@ -38,7 +38,7 @@ Grab the latest release from [GitHub Releases](https://github.com/SanketRohilla/
 
 - **Full Hardware Bring-Up:** `120 Hz` display (`60/90/120 Hz`), `fts_ts` touch + DT2W, Adreno GPU (`msm_kgsl` with 6.18 cache fix), Wi-Fi + BT, NFC (`st21nfc` / `stm_nfc_i2c`), 7 cameras + torch (`leds_qti_flash`), Goodix & FPC fingerprint, `wcd937x` + `aw87xxx` SmartPA audio, all sensors (`bmi3x0`, `mmc56x3x`, `tmd2755`), `s2idle` deep sleep
 - **Thermals & Memory Scaling:** Full `tsens24xx`, `adc-tm5`, `pm6125-tz`, and `mi_thermal_interface` support (`25` thermal zones) + `memlat` DDR frequency scaling (`qcom_scmi_client` DT fallback)
-- **Responsiveness & Tuning:** `schedutilmium` governor with `NEXT_BUDDY`, tuned `PELT` multiplier (`2`), touch-triggered Gold boost + `kgsl` boost, `sm6225` 3-tier Flash I/O scheduler, `MGLRU`, `BBR` + `FQ`, `NTSYNC`
+- **Responsiveness & Tuning:** `sugov_ext` governor with `NEXT_BUDDY`, tuned `PELT` multiplier (`2`), touch-triggered Gold boost + `kgsl` boost, `sm6225` 3-tier Flash I/O scheduler, `MGLRU`, `BBR` + `FQ`, `NTSYNC`
 - **Security:** `Baseband-Guard` (protects baseband/IMEI/EFS partitions from unauthorized block writes), SELinux `Enforcing` ready, optional **BakaSU + SUSFS `v2.3.0`**
 
 ---

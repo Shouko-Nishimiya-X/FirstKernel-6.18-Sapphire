@@ -53,7 +53,7 @@ MODULE_PARM_DESC(selftest, "exercise reclaim, the event queue, the rings and the
 /*
  * Expose /proc/sys/walt/sched_{up,down}migrate so vendor's post-boot script
  * computes early migration thresholds without aborting in mksh, allowing it
- * to switch cpufreq to schedutilmium (via "walt"), set s2idle, and mark
+ * to switch cpufreq to sugov_ext (via "walt"), set s2idle, and mark
  * vendor.post_boot.parsed=1 for perf-hal-2-3.
  */
 static bool walt_compat = true;

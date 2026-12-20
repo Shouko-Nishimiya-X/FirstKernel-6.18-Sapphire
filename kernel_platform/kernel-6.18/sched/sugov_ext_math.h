@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * The arithmetic of the schedutilmium cpufreq governor and of slim WALT.
+ * The arithmetic of the sugov_ext cpufreq governor and of slim WALT.
  *
  * Nothing in here touches kernel state: each function works on what it is handed. That keeps
  * the rules in one place where they can be read, and lets a host-side test compile this file

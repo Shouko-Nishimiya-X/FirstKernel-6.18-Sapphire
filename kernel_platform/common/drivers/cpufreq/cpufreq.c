@@ -656,10 +656,10 @@ static struct cpufreq_governor *find_governor(const char *str_governor)
 /*
  * k618: what "walt" means while no governor of that name is registered (kernel-6.18/k618_sched.py).
  * The vendor's post-boot script writes "walt" into every policy's scaling_governor, and 6.18 has no
- * WALT: it means schedutilmium, or the governor cpufreq.walt_governor= names on the command line
+ * WALT: it means sugov_ext, or the governor cpufreq.walt_governor= names on the command line
  * (cpufreq.walt_governor=schedutil: the stock one) -- schedutil where that one is not there.
  */
-static char walt_governor[CPUFREQ_NAME_LEN] = "schedutilmium";
+static char walt_governor[CPUFREQ_NAME_LEN] = "sugov_ext";
 module_param_string(walt_governor, walt_governor, CPUFREQ_NAME_LEN, 0444);
 
 static struct cpufreq_governor *k618_walt_governor(void)
@@ -677,7 +677,7 @@ static struct cpufreq_governor *get_governor(const char *str_governor)
 
 	mutex_lock(&cpufreq_governor_mutex);
 	t = find_governor(str_governor);
-	/* k618: "walt" is schedutilmium, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
+	/* k618: "walt" is sugov_ext, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
 	if (!t && !strncasecmp(str_governor, "walt", CPUFREQ_NAME_LEN))
 		t = k618_walt_governor();
 	if (!t)

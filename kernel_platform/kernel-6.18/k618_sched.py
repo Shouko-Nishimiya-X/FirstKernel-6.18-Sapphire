@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""k618_sched.py <common>: schedutilmium, this project's cpufreq governor, on android17-6.18.
+"""k618_sched.py <common>: sugov_ext, this project's cpufreq governor, on android17-6.18.
 
 The governor the phone ran on its 5.15 kernel (this project's own, first written there), unchanged
 in what it does, built into the 6.18 GKI and its default. What it is and why each rule is there:
@@ -22,11 +22,11 @@ and edits:
         CONFIG_CPUFREQ_TESTBENCH, both bool and "default y" (gki_defconfig + olddefconfig takes them
         without a line in k618_gki.sh)
   kernel/sched/cpufreq_schedutil.c   sugov_is_governor() -- what cpufreq_ready_for_eas() asks for
-        sched_is_eas_possible() -- says yes for schedutilmium too, so EAS stays on with it. The
+        sched_is_eas_possible() -- says yes for sugov_ext too, so EAS stays on with it. The
         governor rebuilds the sched domains' energy data at its init and exit as schedutil does
         (em_rebuild_sched_domains()).
   drivers/cpufreq/cpufreq.c   "walt" (what the vendor's post-boot script writes into every
-        scaling_governor) means schedutilmium while no governor of that name is registered;
+        scaling_governor) means sugov_ext while no governor of that name is registered;
         cpufreq.walt_governor=<name> on the command line means that one instead (=schedutil: back to
         the stock governor). In get_governor(), not find_governor() where k618_gki.sh had put
         "walt -> schedutil" up to now: there it also made cpufreq_register_governor() refuse a real
@@ -41,7 +41,7 @@ caps_front_ms 2000 / caps_front_pct 85, caps_burst 1536000 for 1000 ms on the se
 caps_floor 1344000 on the first, and on the first a touch floor of 1344000 kHz for 1500 ms (on 5.15
 WALT's input boost did that, set by the module; there is no WALT on 6.18). The governor's own values
 stay: rate limits 500 / 1000 us, react_us 4000, a window of 20 ms, iowait_boost 0. User space writes
-every file as on 5.15 (policyN/schedutilmium/<name>). Not governor tunables, so not here: the
+every file as on 5.15 (policyN/sugov_ext/<name>). Not governor tunables, so not here: the
 vendor's post-boot script writes sched_util_clamp_min_rt_default 0 itself (it runs to the end on 6.18
 with k618_probe's walt_compat), and the PELT multiplier the 5.15 module only raised from 1 to 2 --
 a placement matter on 6.18, where EAS reads PELT.
@@ -99,7 +99,7 @@ FILES = {
 # is not ours (the 5.15 installer's files had the first three lines here too, and are taken as ours)
 MARKS = {
     "cpufreq_sugov_ext.c": " * sugov_ext -- sched",
-    "sugov_ext.h": " * schedutilmium (cpufreq_sugov_ext.c) as the rest of the scheduler sees it.",
+    "sugov_ext.h": " * sugov_ext (cpufreq_sugov_ext.c) as the rest of the scheduler sees it.",
     "sugov_ext_math.h": " * The arithmetic of the sched",
     "slim_walt.c": " * slim WALT -- how busy each CPU was, sampled at the scheduler tick.\n",
     "slim_walt.h": "#ifndef _KERNEL_SCHED_SLIM_WALT_H\n",
@@ -107,7 +107,7 @@ MARKS = {
 }
 
 KCONFIG = """config CPU_FREQ_GOV_SUGOV_EXT
-\tbool "'schedutilmium' cpufreq policy governor"
+\tbool "'sugov_ext' cpufreq policy governor"
 \tdepends on CPU_FREQ_GOV_SCHEDUTIL && ANDROID_VENDOR_HOOKS
 \tselect CPU_FREQ_GOV_ATTR_SET
 \tselect IRQ_WORK
@@ -135,10 +135,10 @@ config CPUFREQ_TESTBENCH
 WALT_HELPER = """/*
  * k618: what "walt" means while no governor of that name is registered (kernel-6.18/k618_sched.py).
  * The vendor's post-boot script writes "walt" into every policy's scaling_governor, and 6.18 has no
- * WALT: it means schedutilmium, or the governor cpufreq.walt_governor= names on the command line
+ * WALT: it means sugov_ext, or the governor cpufreq.walt_governor= names on the command line
  * (cpufreq.walt_governor=schedutil: the stock one) -- schedutil where that one is not there.
  */
-static char walt_governor[CPUFREQ_NAME_LEN] = "schedutilmium";
+static char walt_governor[CPUFREQ_NAME_LEN] = "sugov_ext";
 module_param_string(walt_governor, walt_governor, CPUFREQ_NAME_LEN, 0444);
 
 static struct cpufreq_governor *k618_walt_governor(void)
@@ -162,7 +162,7 @@ GET_GOVERNOR = """static struct cpufreq_governor *get_governor(const char *str_g
 GET_GOVERNOR_TAIL = """\tif (!t)
 \t\tgoto unlock;
 """
-WALT_MAP = """\t/* k618: "walt" is schedutilmium, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
+WALT_MAP = """\t/* k618: "walt" is sugov_ext, or what cpufreq.walt_governor= names (kernel-6.18/k618_sched.py) */
 \tif (!t && !strncasecmp(str_governor, "walt", CPUFREQ_NAME_LEN))
 \t\tt = k618_walt_governor();
 """
@@ -177,7 +177,7 @@ CHANGES = [
     ("build", [
         ("kernel/sched/Makefile", "obj-y += build_utility.o\n",
          "obj-y += build_utility.o\n"
-         "# k618: schedutilmium and slim WALT, units of their own (kernel-6.18/k618_sched.py)\n"
+         "# k618: sugov_ext and slim WALT, units of their own (kernel-6.18/k618_sched.py)\n"
          "obj-$(CONFIG_CPU_FREQ_GOV_SUGOV_EXT) += cpufreq_sugov_ext.o slim_walt.o\n", 1),
         ("drivers/cpufreq/Kconfig", 'comment "CPU frequency scaling drivers"\n',
          KCONFIG + 'comment "CPU frequency scaling drivers"\n', 1),
@@ -188,11 +188,11 @@ CHANGES = [
     ("eas", [
         ("kernel/sched/cpufreq_schedutil.c", '#include <trace/hooks/sched.h>\n#include "sched.h"\n',
          '#include <trace/hooks/sched.h>\n#include "sched.h"\n'
-         '#include "sugov_ext.h"\t/* k618: schedutilmium (kernel-6.18/k618_sched.py) */\n', 1),
+         '#include "sugov_ext.h"\t/* k618: sugov_ext (kernel-6.18/k618_sched.py) */\n', 1),
         ("kernel/sched/cpufreq_schedutil.c",
          "bool sugov_is_governor(struct cpufreq_policy *policy)\n{\n\treturn policy->governor == &schedutil_gov;\n}\n",
          "bool sugov_is_governor(struct cpufreq_policy *policy)\n{\n"
-         "\t/* k618: schedutilmium, on this governor's skeleton, is as good for EAS (kernel-6.18/k618_sched.py) */\n"
+         "\t/* k618: sugov_ext, on this governor's skeleton, is as good for EAS (kernel-6.18/k618_sched.py) */\n"
          "\treturn policy->governor == &schedutil_gov || sugov_ext_is_governor(policy);\n}\n", 1),
     ]),
     ("walt", [
