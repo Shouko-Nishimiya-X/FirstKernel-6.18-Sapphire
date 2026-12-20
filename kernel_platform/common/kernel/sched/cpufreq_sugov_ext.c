@@ -1981,7 +1981,7 @@ static unsigned int sx_rank(struct cpufreq_policy *policy)
 static void sx_tunables_defaults(struct sx_tunables *tunables, struct cpufreq_policy *policy)
 {
 	tunables->up_rate_limit_us = 500;
-	tunables->down_rate_limit_us = 10000;
+	tunables->down_rate_limit_us = 4000;
 	tunables->enabled = true;
 	tunables->use_slim_walt = true;
 	tunables->ravg_window_us = 20000;
