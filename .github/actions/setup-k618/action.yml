@@ -4,7 +4,15 @@ inputs:
   swap_gb:
     description: "Swap size in GiB"
     required: true
-    default: "24"
+    default: "20"
+  clang:
+    description: "Clang: aosp-r584948c (pinned, default), aosp-latest, android-22, android-23, llvm-22, llvm-23, neutron, zyc, one4lots or custom"
+    required: false
+    default: "aosp-r584948c"
+  clang_custom:
+    description: "Only for clang=custom: owner/repo[@ref][#subdir] or a direct link to a .tar.xz/.tar.gz/.tar.zst"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -52,7 +60,7 @@ runs:
       shell: bash
       run: |
         mkdir -p prebuilts
-        if [ ! -x "$PWD/prebuilts/clang-repo/clang-r584948c/bin/clang" ] || [ ! -x "$PWD/prebuilts/clang-repo/clang-r584948c/bin/ld.lld" ]; then
+        if [ "${{ inputs.clang }}" = "aosp-r584948c" ] && { [ ! -x "$PWD/prebuilts/clang-repo/clang-r584948c/bin/clang" ] || [ ! -x "$PWD/prebuilts/clang-repo/clang-r584948c/bin/ld.lld" ]; }; then
           rm -rf "$PWD/prebuilts/clang-repo"
           git clone --depth=1 --branch main-kernel-2026 --filter=blob:none --sparse \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
@@ -85,8 +93,30 @@ runs:
         echo "$CLANG_BIN" >> "$GITHUB_PATH"
         echo "$KBUILD_TOOLS_BIN" >> "$GITHUB_PATH"
         export PATH="$MAKE43_BIN:$CLANG_BIN:$KBUILD_TOOLS_BIN:$PATH"
-        clang --version | head -n 2
-        ld.lld --version | head -n 1
+        if [ "${{ inputs.clang }}" = "aosp-r584948c" ]; then
+          clang --version | head -n 2
+          ld.lld --version | head -n 1
+        fi
+
+    - name: Fetch the selected Clang (${{ inputs.clang }})
+      if: inputs.clang != 'aosp-r584948c'
+      shell: bash
+      env:
+        CLANG_CHOICE: ${{ inputs.clang }}
+        CLANG_CUSTOM: ${{ inputs.clang_custom }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        bash ws/kernel_platform/ci/scripts/fetch-clang.sh
+        CLANG_SEL="$(readlink -f "$HOME/clang")/bin"
+        echo "$CLANG_SEL" >> "$GITHUB_PATH"
+        echo "CLANG_BIN_SEL=$CLANG_SEL" >> "$GITHUB_ENV"
+        echo "ALLOW_ANY_CLANG=1" >> "$GITHUB_ENV"
+        "$CLANG_SEL/clang" --version | head -n 2
+        {
+          echo "### Clang"
+          echo "- Option: \`${{ inputs.clang }}\`"
+          echo "- $("$CLANG_SEL/clang" --version | head -n 1)"
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Save AOSP Clang r584948c & kernel-build-tools cache
       if: steps.restore-prebuilts.outputs.cache-hit != 'true'

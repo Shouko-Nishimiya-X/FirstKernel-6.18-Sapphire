@@ -64,7 +64,10 @@ which clang ld.lld make pahole mkfs.erofs
 make --version | head -n 2
 CLANG_VER_STR="$(clang --version | head -n 2)"
 echo "$CLANG_VER_STR"
-if echo "$CLANG_VER_STR" | grep -qi "Ubuntu clang" || ! echo "$CLANG_VER_STR" | grep -q "Android"; then
+if [ "${ALLOW_ANY_CLANG:-0}" = 1 ]; then
+  # the workflow's "clang" input picked a toolchain other than the pinned AOSP r584948c
+  echo "NOTE: ALLOW_ANY_CLANG=1, using: $(echo "$CLANG_VER_STR" | head -n 1)"
+elif echo "$CLANG_VER_STR" | grep -qi "Ubuntu clang" || ! echo "$CLANG_VER_STR" | grep -q "Android"; then
   echo "ERROR: Expected AOSP Android clang (r584948c), got: $CLANG_VER_STR" >&2
   exit 1
 fi
