@@ -4,7 +4,7 @@ set -euo pipefail
 # Expected environment inputs (overridable):
 #   WS_ROOT          Root containing common/, soc/, qcom-modules/, vendor/, BakaSU/, ci/
 #   CI_ROOT          Path to ci/ (scripts/, assets/, ak3_template/, docs/)
-#   VARIANT          "bakasu" (default) or "noksu"
+#   VARIANT          "bakasu" (default), "ksunext" or "noksu"
 #   LTO_MODE         "full" (default), "thin", or "none"
 #   LOCALVERSION     e.g. "-tapas-v1.0"
 #   CLANG_BIN        Path to clang-r584948c/bin
@@ -106,10 +106,10 @@ mkdir -p "$PAYLOAD" "$TPMODS" "$LOGDIR"
 
 case "$VARIANT" in
   bakasu) VAR_LABEL="BakaSU-SUSFS" ;;
-  sukisu) VAR_LABEL="SukiSU-Ultra" ;;
+  ksunext) VAR_LABEL="KernelSU-Next" ;;
   noksu)  VAR_LABEL="NoKSU" ;;
   *)
-    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|sukisu|noksu)" >&2
+    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|ksunext|noksu)" >&2
     exit 1
     ;;
 esac
@@ -171,7 +171,7 @@ cp -f "$ASSETS/gki_618.config" "$OUT/.config"
   --enable NETFILTER_XT_TARGET_HL
 
 case "$VARIANT" in
-  bakasu|sukisu)
+  bakasu)
     "$COMMON/scripts/config" --file "$OUT/.config" \
       --enable KSU \
       --disable KSU_TRACEPOINT_HOOK \
@@ -188,7 +188,18 @@ case "$VARIANT" in
       --enable KSU_SUSFS_SUS_MAP \
       --disable KSU_SUSFS_PRIORITY_UID_FILTER \
       --enable KSU_MULTI_MANAGER_SUPPORT
-    [ "$VARIANT" = sukisu ] && VAR_LABEL="SukiSU-Ultra" || VAR_LABEL="BakaSU-SUSFS"
+    VAR_LABEL="BakaSU-SUSFS"
+    ;;
+  ksunext)
+    # KernelSU-Next (dev): only KSU (needs KPROBES + EXT4_FS, both =y in gki_618.config).
+    # No KSU_SUSFS_* / *_HOOK / MULTI_MANAGER options exist any more: syscall hooks are
+    # patched at runtime and SUSFS is a loadable module driven by ksud.
+    "$COMMON/scripts/config" --file "$OUT/.config" \
+      --enable KSU \
+      --disable KSU_DEBUG \
+      --disable KSU_DISABLE_MANAGER \
+      --disable KSU_DISABLE_POLICY
+    VAR_LABEL="KernelSU-Next"
     ;;
   noksu)
     "$COMMON/scripts/config" --file "$OUT/.config" \
@@ -201,7 +212,7 @@ case "$VARIANT" in
     VAR_LABEL="NoKSU"
     ;;
   *)
-    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|noksu)" >&2
+    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|ksunext|noksu)" >&2
     exit 1
     ;;
 esac

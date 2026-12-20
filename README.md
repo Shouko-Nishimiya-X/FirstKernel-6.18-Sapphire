@@ -2,7 +2,7 @@
 
 This branch moves the sapphire kernel to **Linux 6.18** (`6.18.68-FirstKernel`, ACK `android17-6.18-lts`). It starts from the tested 5.15 tree (branch [`FirstKernel-5.15`](../../tree/FirstKernel-5.15)) and every change on top of it is a separate commit, so `git log FirstKernel-5.15..FirstKernel-6.18` shows exactly what was needed for 6.18.
 
-Flashable AnyKernel3 zips (SukiSU-Ultra or no root) are built by GitHub Actions on the [`FirstKernel-6.18-CI`](../../tree/FirstKernel-6.18-CI) branch.
+Flashable AnyKernel3 zips (KernelSU-Next or no root) are built by GitHub Actions on the [`FirstKernel-6.18-CI`](../../tree/FirstKernel-6.18-CI) branch.
 
 ## 6.18 layout
 

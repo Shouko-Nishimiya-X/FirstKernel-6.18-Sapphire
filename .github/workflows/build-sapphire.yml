@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: "Root: SukiSU-Ultra, no root, or both"
+        description: "Root: KernelSU-Next, no root, or both"
         required: true
-        default: sukisu
+        default: ksunext
         type: choice
-        options: [sukisu, noksu, both]
-      sukisu_ref:
-        description: "SukiSU-Ultra branch, tag or commit"
+        options: [ksunext, noksu, both]
+      ksunext_ref:
+        description: "KernelSU-Next branch, tag or commit"
         required: true
-        default: main
+        default: dev
         type: string
       lto_mode:
         description: "Clang LTO"
@@ -61,7 +61,7 @@ jobs:
       - id: m
         run: |
           case "${{ inputs.variant }}" in
-            both) echo 'variants=["sukisu","noksu"]' >> "$GITHUB_OUTPUT" ;;
+            both) echo 'variants=["ksunext","noksu"]' >> "$GITHUB_OUTPUT" ;;
             *)    echo 'variants=["${{ inputs.variant }}"]' >> "$GITHUB_OUTPUT" ;;
           esac
 
@@ -94,7 +94,7 @@ jobs:
         env:
           STAGE: gki
           VARIANT: ${{ matrix.variant }}
-          SUKISU_REF: ${{ inputs.sukisu_ref }}
+          KSUNEXT_REF: ${{ inputs.ksunext_ref }}
           LTO_MODE: ${{ inputs.lto_mode }}
           LOCALVERSION: ${{ inputs.localversion }}
           LLD_THREADS: "1"
@@ -144,7 +144,7 @@ jobs:
         env:
           STAGE: modules
           VARIANT: ${{ matrix.variant }}
-          SUKISU_REF: ${{ inputs.sukisu_ref }}
+          KSUNEXT_REF: ${{ inputs.ksunext_ref }}
           LTO_MODE: ${{ inputs.lto_mode }}
           LOCALVERSION: ${{ inputs.localversion }}
           LLD_THREADS: "2"
