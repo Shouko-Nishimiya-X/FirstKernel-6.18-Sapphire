@@ -46,6 +46,11 @@ on:
         required: false
         default: ""
         type: string
+      release:
+        description: "Publish all built zips in ONE GitHub Release"
+        required: true
+        default: true
+        type: boolean
       swap_gb:
         description: "Swap size in GiB for the build runners"
         required: true
@@ -163,3 +168,34 @@ jobs:
             ws/kernel_platform/out-release/*.zip
             ws/kernel_platform/out-release/SHA256SUMS
           retention-days: 30
+
+  release:
+    needs: modules
+    if: ${{ inputs.release }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FirstKernel-6.18-*-sapphire
+          path: rel
+      - name: Publish one release with every variant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          find rel -name '*.zip' -exec cp -v {} out/ \;
+          ls out/*.zip >/dev/null
+          (cd out && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS)
+          TAG="FirstKernel-6.18-$(date -u +%Y%m%d-%H%M)"
+          {
+            echo "FirstKernel 6.18 for Redmi Note 13 4G (sapphire/sapphiren)."
+            echo
+            echo "Flashable AnyKernel3 zips:"
+            for z in out/*.zip; do echo "- \`$(basename "$z")\`"; done
+            echo
+            echo "Clang: ${{ inputs.clang }} | LTO: ${{ inputs.lto_mode }} | KernelSU-Next ref: ${{ inputs.ksunext_ref }}"
+          } > notes.md
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
