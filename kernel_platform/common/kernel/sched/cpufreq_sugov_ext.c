@@ -1981,7 +1981,7 @@ static unsigned int sx_rank(struct cpufreq_policy *policy)
 static void sx_tunables_defaults(struct sx_tunables *tunables, struct cpufreq_policy *policy)
 {
 	tunables->up_rate_limit_us = 500;
-	tunables->down_rate_limit_us = 4000;
+	tunables->down_rate_limit_us = 2000;
 	/* off: plain schedutil mapping (util * 1.25) as the 5.15 sugov_ext did; the steep map made idle bursts reach the top step */
 	tunables->enabled = false;
 	tunables->use_slim_walt = true;
@@ -1990,7 +1990,7 @@ static void sx_tunables_defaults(struct sx_tunables *tunables, struct cpufreq_po
 	tunables->target_load_shift = 4;
 	tunables->react_us = 4000;
 	tunables->refined = true;
-	tunables->boost = 0;
+	tunables->boost = -10;
 	tunables->caps_boost = 5;
 	tunables->caps_front_ms = 2000;
 	tunables->caps_front_pct = 85;
@@ -1998,14 +1998,16 @@ static void sx_tunables_defaults(struct sx_tunables *tunables, struct cpufreq_po
 
 	switch (sx_rank(policy)) {
 	case 0:
-		tunables->touch_floor = 1516800;
-		tunables->touch_ms = 1000;
+		tunables->floor = 691200;
+		tunables->touch_floor = 1190400;
+		tunables->touch_ms = 300;
 		tunables->caps_floor = 1344000;
 		break;
 	case 1:
 		tunables->caps = false;
-		tunables->touch_floor = 2208000;
-		tunables->touch_ms = 1000;
+		tunables->floor = 1056000;
+		tunables->touch_floor = 1056000;
+		tunables->touch_ms = 300;
 		break;
 	default:
 		tunables->caps = true;
