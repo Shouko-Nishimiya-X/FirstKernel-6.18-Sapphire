@@ -115,9 +115,9 @@ static ssize_t fts_gesture_show(
 
     mutex_lock(&ts_data->input_dev->mutex);
     fts_read_reg(FTS_REG_GESTURE_EN, &val);
-    count = snprintf(buf, PAGE_SIZE, "Gesture Mode:%s\n",
-                     ts_data->gesture_mode ? "On" : "Off");
-    count += snprintf(buf + count, PAGE_SIZE, "Reg(0xD0)=%d\n", val);
+    count = scnprintf(buf, PAGE_SIZE, "Gesture Mode:%s\n",
+                      ts_data->gesture_mode ? "On" : "Off");
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Reg(0xD0)=%d\n", val);
     mutex_unlock(&ts_data->input_dev->mutex);
 
     return count;
@@ -151,19 +151,19 @@ static ssize_t fts_gesture_buf_show(
     struct fts_gesture_st *gesture = &fts_gesture_data;
 
     mutex_lock(&input_dev->mutex);
-    count = snprintf(buf, PAGE_SIZE, "Gesture ID:%d\n", gesture->gesture_id);
-    count += snprintf(buf + count, PAGE_SIZE, "Gesture PointNum:%d\n",
-                      gesture->point_num);
-    count += snprintf(buf + count, PAGE_SIZE, "Gesture Points Buffer:\n");
+    count = scnprintf(buf, PAGE_SIZE, "Gesture ID:%d\n", gesture->gesture_id);
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Gesture PointNum:%d\n",
+                       gesture->point_num);
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Gesture Points Buffer:\n");
 
     /* save point data,max:6 */
-    for (i = 0; i < FTS_GESTURE_POINTS_MAX; i++) {
-        count += snprintf(buf + count, PAGE_SIZE, "%3d(%4d,%4d) ", i,
-                          gesture->coordinate_x[i], gesture->coordinate_y[i]);
+    for (i = 0; i < FTS_GESTURE_POINTS_MAX && count < PAGE_SIZE - 1; i++) {
+        count += scnprintf(buf + count, PAGE_SIZE - count, "%3d(%4d,%4d) ", i,
+                           gesture->coordinate_x[i], gesture->coordinate_y[i]);
         if ((i + 1) % 4 == 0)
-            count += snprintf(buf + count, PAGE_SIZE, "\n");
+            count += scnprintf(buf + count, PAGE_SIZE - count, "\n");
     }
-    count += snprintf(buf + count, PAGE_SIZE, "\n");
+    count += scnprintf(buf + count, PAGE_SIZE - count, "\n");
     mutex_unlock(&input_dev->mutex);
 
     return count;
@@ -246,7 +246,7 @@ static int fts_create_gesture_sysfs(struct device *dev)
 
 static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
 {
-    int gesture = 1;
+    int gesture = -1;
 
     if (is_dt2w_sensor) {
         fts_data->double_tap_pressed = (gesture_id == GESTURE_DOUBLECLICK) ? 1 : 0;
@@ -312,7 +312,7 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
         break;
     }
     /* report event key */
-    if (gesture != 1) {
+    if (gesture != -1) {
         FTS_INFO("Gesture Code=%d", gesture);
         input_report_key(input_dev, gesture, 1);
         input_sync(input_dev);
@@ -587,7 +587,7 @@ int fts_gesture_init(struct fts_ts_data *ts_data)
 
     fts_create_gesture_sysfs(ts_data->dev);
 
-    ts_data->tp_gesture_proc = proc_create("tp_gesture", 0666, NULL,
+    ts_data->tp_gesture_proc = proc_create("tp_gesture", 0660, NULL,
                                            &fts_tp_gesture_proc_ops);
     if (!ts_data->tp_gesture_proc)
         FTS_ERROR("create /proc/tp_gesture fail");

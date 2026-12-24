@@ -807,28 +807,28 @@ static int fts_pinctrl_init(struct fts_ts_data *ts)
     ts->pinctrl = devm_pinctrl_get(ts->dev);
     if (IS_ERR_OR_NULL(ts->pinctrl)) {
         FTS_ERROR("Failed to get pinctrl, please check dts");
-        ret = PTR_ERR(ts->pinctrl);
+        ret = ts->pinctrl ? PTR_ERR(ts->pinctrl) : -ENODEV;
         goto err_pinctrl_get;
     }
 
     ts->pins_active = pinctrl_lookup_state(ts->pinctrl, "pmx_ts_active");
     if (IS_ERR_OR_NULL(ts->pins_active)) {
         FTS_ERROR("Pin state[active] not found");
-        ret = PTR_ERR(ts->pins_active);
+        ret = ts->pins_active ? PTR_ERR(ts->pins_active) : -ENODEV;
         goto err_pinctrl_lookup;
     }
 
     ts->pins_suspend = pinctrl_lookup_state(ts->pinctrl, "pmx_ts_suspend");
     if (IS_ERR_OR_NULL(ts->pins_suspend)) {
         FTS_ERROR("Pin state[suspend] not found");
-        ret = PTR_ERR(ts->pins_suspend);
+        ret = ts->pins_suspend ? PTR_ERR(ts->pins_suspend) : -ENODEV;
         goto err_pinctrl_lookup;
     }
 
     ts->pins_release = pinctrl_lookup_state(ts->pinctrl, "pmx_ts_release");
     if (IS_ERR_OR_NULL(ts->pins_release)) {
         FTS_ERROR("Pin state[release] not found");
-        ret = PTR_ERR(ts->pins_release);
+        ts->pins_release = NULL;
     }
 
     return 0;
@@ -1001,6 +1001,7 @@ static int fts_power_source_init(struct fts_ts_data *ts_data)
             if (ret) {
                 FTS_ERROR("vcc_i2c regulator set_vtg failed,ret=%d", ret);
                 regulator_put(ts_data->vcc_i2c);
+                ts_data->vcc_i2c = NULL;
             }
         }
     }
@@ -1741,7 +1742,9 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
 		if (ts_data->fts_tp_class) {
 			ts_data->fts_touch_dev = device_create(ts_data->fts_tp_class, NULL, 0x38, ts_data, "tp_dev");
 			if (IS_ERR(ts_data->fts_touch_dev)) {
-				FTS_ERROR("Failed to create device !");
+				ret = PTR_ERR(ts_data->fts_touch_dev);
+				ts_data->fts_touch_dev = NULL;
+				FTS_ERROR("Failed to create device ! ret=%d", ret);
 				goto err_class_create;
 			}
 			dev_set_drvdata(ts_data->fts_touch_dev, ts_data);
@@ -1762,8 +1765,12 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
     return 0;
 
 err_class_create:
-	class_destroy(ts_data->fts_tp_class);
-	ts_data->fts_tp_class = NULL;
+    ts_data->fts_tp_class = NULL;
+    if (ts_data->notifier_cookie) {
+        panel_event_notifier_unregister(ts_data->notifier_cookie);
+        ts_data->notifier_cookie = NULL;
+    }
+    free_irq(ts_data->irq, ts_data);
 err_irq_req:
 #if FTS_POWER_SOURCE_CUST_EN
 err_power_init:
@@ -1859,6 +1866,8 @@ static int fts_ts_remove_entry(struct fts_ts_data *ts_data)
     kfree_safe(ts_data->events);
 
     kfree_safe(ts_data->pdata);
+    if (fts_data == ts_data)
+        fts_data = NULL;
     kfree_safe(ts_data);
 
     FTS_FUNC_EXIT();
@@ -2283,6 +2292,8 @@ static int fts_ts_probe(struct i2c_client *client)
     ret = fts_ts_probe_entry(ts_data);
     if (ret) {
         FTS_ERROR("Touch Screen(I2C BUS) driver probe fail");
+        if (fts_data == ts_data)
+            fts_data = NULL;
         kfree_safe(ts_data);
         return ret;
     }
