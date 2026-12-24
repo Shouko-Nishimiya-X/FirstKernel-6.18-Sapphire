@@ -103,13 +103,17 @@ static ssize_t fts_glove_mode_show(
     int count = 0;
     u8 val = 0;
     struct fts_ts_data *ts_data = fts_data;
-    struct input_dev *input_dev = ts_data->input_dev;
+    struct input_dev *input_dev;
+
+    if (!ts_data || !ts_data->input_dev)
+        return -EINVAL;
+    input_dev = ts_data->input_dev;
 
     mutex_lock(&input_dev->mutex);
     fts_read_reg(FTS_REG_GLOVE_MODE_EN, &val);
-    count = snprintf(buf + count, PAGE_SIZE, "Glove Mode:%s\n",
-                     ts_data->glove_mode ? "On" : "Off");
-    count += snprintf(buf + count, PAGE_SIZE, "Glove Reg(0xC0):%d\n", val);
+    count = scnprintf(buf + count, PAGE_SIZE - count, "Glove Mode:%s\n",
+                      ts_data->glove_mode ? "On" : "Off");
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Glove Reg(0xC0):%d\n", val);
     mutex_unlock(&input_dev->mutex);
 
     return count;
@@ -151,13 +155,17 @@ static ssize_t fts_cover_mode_show(
     int count = 0;
     u8 val = 0;
     struct fts_ts_data *ts_data = fts_data;
-    struct input_dev *input_dev = ts_data->input_dev;
+    struct input_dev *input_dev;
+
+    if (!ts_data || !ts_data->input_dev)
+        return -EINVAL;
+    input_dev = ts_data->input_dev;
 
     mutex_lock(&input_dev->mutex);
     fts_read_reg(FTS_REG_COVER_MODE_EN, &val);
-    count = snprintf(buf + count, PAGE_SIZE, "Cover Mode:%s\n",
-                     ts_data->cover_mode ? "On" : "Off");
-    count += snprintf(buf + count, PAGE_SIZE, "Cover Reg(0xC1):%d\n", val);
+    count = scnprintf(buf + count, PAGE_SIZE - count, "Cover Mode:%s\n",
+                      ts_data->cover_mode ? "On" : "Off");
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Cover Reg(0xC1):%d\n", val);
     mutex_unlock(&input_dev->mutex);
 
     return count;
@@ -198,13 +206,17 @@ static ssize_t fts_charger_mode_show(
     int count = 0;
     u8 val = 0;
     struct fts_ts_data *ts_data = fts_data;
-    struct input_dev *input_dev = ts_data->input_dev;
+    struct input_dev *input_dev;
+
+    if (!ts_data || !ts_data->input_dev)
+        return -EINVAL;
+    input_dev = ts_data->input_dev;
 
     mutex_lock(&input_dev->mutex);
     fts_read_reg(FTS_REG_CHARGER_MODE_EN, &val);
-    count = snprintf(buf + count, PAGE_SIZE, "Charger Mode:%s\n",
-                     ts_data->charger_mode ? "On" : "Off");
-    count += snprintf(buf + count, PAGE_SIZE, "Charger Reg(0x8B):%d\n", val);
+    count = scnprintf(buf + count, PAGE_SIZE - count, "Charger Mode:%s\n",
+                      ts_data->charger_mode ? "On" : "Off");
+    count += scnprintf(buf + count, PAGE_SIZE - count, "Charger Reg(0x8B):%d\n", val);
     mutex_unlock(&input_dev->mutex);
 
     return count;
@@ -235,7 +247,7 @@ static ssize_t fts_charger_mode_store(
         }
     }
 
-    FTS_DEBUG("charger mode:%d", ts_data->glove_mode);
+    FTS_DEBUG("charger mode:%d", ts_data->charger_mode);
     return count;
 }
 
@@ -292,7 +304,6 @@ int fts_ex_mode_init(struct fts_ts_data *ts_data)
     ret = sysfs_create_group(&ts_data->dev->kobj, &fts_touch_mode_group);
     if (ret < 0) {
         FTS_ERROR("create sysfs(ex_mode) fail");
-        sysfs_remove_group(&ts_data->dev->kobj, &fts_touch_mode_group);
         return ret;
     } else {
         FTS_DEBUG("create sysfs(ex_mode) succeedfully");

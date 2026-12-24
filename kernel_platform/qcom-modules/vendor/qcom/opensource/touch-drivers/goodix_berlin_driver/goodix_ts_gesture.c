@@ -55,10 +55,11 @@ static ssize_t gsx_double_type_show(struct goodix_ext_module *module,
 		char *buf)
 {
 	struct gesture_module *gsx = module->priv_data;
-	unsigned char type = gsx->ts_core->gesture_type;
+	unsigned char type;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	type = gsx->ts_core->gesture_type;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -74,8 +75,10 @@ static ssize_t gsx_double_type_store(struct goodix_ext_module *module,
 {
 	struct gesture_module *gsx = module->priv_data;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	if (!count)
+		return -EINVAL;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -98,10 +101,11 @@ static ssize_t gsx_single_type_show(struct goodix_ext_module *module,
 		char *buf)
 {
 	struct gesture_module *gsx = module->priv_data;
-	unsigned char type = gsx->ts_core->gesture_type;
+	unsigned char type;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	type = gsx->ts_core->gesture_type;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -117,8 +121,10 @@ static ssize_t gsx_single_type_store(struct goodix_ext_module *module,
 {
 	struct gesture_module *gsx = module->priv_data;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	if (!count)
+		return -EINVAL;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -141,10 +147,11 @@ static ssize_t gsx_fod_type_show(struct goodix_ext_module *module,
 		char *buf)
 {
 	struct gesture_module *gsx = module->priv_data;
-	unsigned char type = gsx->ts_core->gesture_type;
+	unsigned char type;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	type = gsx->ts_core->gesture_type;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -160,8 +167,10 @@ static ssize_t gsx_fod_type_store(struct goodix_ext_module *module,
 {
 	struct gesture_module *gsx = module->priv_data;
 
-	if (!gsx)
+	if (!gsx || !gsx->ts_core)
 		return -EIO;
+	if (!count)
+		return -EINVAL;
 
 	if (atomic_read(&gsx->registered) == 0) {
 		ts_err("gesture module is not registered");
@@ -250,7 +259,7 @@ static int gsx_gesture_ist(struct goodix_ts_core *cd,
 
 	if (!(gs_event.event_type & EVENT_GESTURE)) {
 		ts_err("invalid event type: 0x%x",
-			cd->ts_event.event_type);
+			gs_event.event_type);
 		goto re_send_ges_cmd;
 	}
 
@@ -422,6 +431,7 @@ int gesture_module_init(void)
 err_out:
 	ts_err("gesture module init failed!");
 	kfree(gsx_gesture);
+	gsx_gesture = NULL;
 	return ret;
 }
 
@@ -442,5 +452,6 @@ void gesture_module_exit(void)
 
 	kobject_put(&gsx_gesture->module.kobj);
 	kfree(gsx_gesture);
+	gsx_gesture = NULL;
 	module_initialized = false;
 }

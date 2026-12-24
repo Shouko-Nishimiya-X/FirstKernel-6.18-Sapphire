@@ -221,12 +221,18 @@ err_pdev:
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
 static void goodix_i2c_remove(struct i2c_client *client)
 {
-	platform_device_unregister(goodix_pdev);
+	if (goodix_pdev) {
+		platform_device_unregister(goodix_pdev);
+		goodix_pdev = NULL;
+	}
 }
 #else
 static void goodix_i2c_remove(struct i2c_client *client)
 {
-	platform_device_unregister(goodix_pdev);
+	if (goodix_pdev) {
+		platform_device_unregister(goodix_pdev);
+		goodix_pdev = NULL;
+	}
 	return;
 }
 #endif

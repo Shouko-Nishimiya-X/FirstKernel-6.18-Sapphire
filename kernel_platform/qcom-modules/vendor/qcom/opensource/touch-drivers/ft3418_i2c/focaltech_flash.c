@@ -1168,6 +1168,11 @@ static int fts_read_file(char *file_name, u8 **file_buf)
 #endif
 
     file_len = inode->i_size;
+    if (file_len <= 0) {
+        FTS_ERROR("file len invalid:%d", file_len);
+        filp_close(filp, NULL);
+        return -EINVAL;
+    }
     *file_buf = (u8 *)vmalloc(file_len);
     if (NULL == *file_buf) {
         FTS_ERROR("file buf malloc fail");
@@ -2117,6 +2122,8 @@ int fts_fwupg_init(struct fts_ts_data *ts_data)
 int fts_fwupg_exit(struct fts_ts_data *ts_data)
 {
     FTS_FUNC_ENTER();
+    if (ts_data)
+        cancel_work_sync(&ts_data->fwupg_work);
     if (fwupgrade) {
         if (fwupgrade->fw_from_request) {
             vfree(fwupgrade->fw);

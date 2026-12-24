@@ -321,6 +321,8 @@ struct goodix_ts_test {
 
 static int cal_cha_to_cha_res(struct goodix_ts_test *ts_test, int v1, int v2)
 {
+	if (!v2)
+		return 0;
 	if (ts_test->ts->bus->ic_type == IC_TYPE_BERLIN_A)
 		return (v1 - v2) * 63 / v2;
 	else if (ts_test->ts->bus->ic_type == IC_TYPE_BERLIN_B)
@@ -773,7 +775,7 @@ static int goodix_short_test_prepare(struct goodix_ts_test *ts_test)
 	int ret;
 	int retry;
 	int resend = 3;
-	u8 status;
+	u8 status = 0;
 
 	ts_info("short test prepare IN");
 	ts_test->test_result[GTP_SHORT_TEST] = SYS_SOFTWARE_REASON;
@@ -1310,7 +1312,7 @@ static void goodix_shortcircut_test(struct goodix_ts_test *ts_test)
 	int ret = 0;
 	int retry;
 	u16 test_time;
-	u8 status;
+	u8 status = 0;
 	int ic_type = ts_test->ts->bus->ic_type;
 	struct goodix_ts_cmd test_parm_cmd;
 	// u8 test_param[6];
@@ -1527,6 +1529,9 @@ static void goodix_cache_deltadata(struct goodix_ts_test *ts_test)
 	int raw;
 	int temp;
 
+	if (tx <= 0)
+		return;
+
 	for (i = 0; i < TOTAL_FRAME_NUM; i++) {
 		data_size = ts_test->rawdata[i].size;
 		if (data_size == 0)
@@ -1559,7 +1564,7 @@ static void goodix_cache_deltadata(struct goodix_ts_test *ts_test)
 				temp = ABS(temp - raw);
 				max_val = MAX(max_val, temp);
 			}
-			ts_test->accord_arr[i].data[j] = max_val * 1000 / raw;
+			ts_test->accord_arr[i].data[j] = raw ? max_val * 1000 / raw : 0;
 		}
 		ts_test->accord_arr[i].size = data_size;
 	}
@@ -1969,6 +1974,8 @@ char *goodix_strncat(char *dest, char *src, size_t dest_size)
 	size_t dest_len = 0;
 
 	dest_len = strnlen(dest, dest_size);
+	if (dest_len + 1 >= dest_size)
+		return dest;
 	strlcat(&dest[dest_len], src, dest_size - dest_len - 1);
 	return dest;
 }
@@ -2243,7 +2250,7 @@ static int goodix_save_limits(struct goodix_ts_test *ts_test,
 	int r;
 
 	data = kzalloc(MAX_DATA_BUFFER, GFP_KERNEL);
-	if (!data) {
+	if (!data)
 		return -ENOMEM;
 
 	bytes += scnprintf(&data[bytes], MAX_DATA_BUFFER - bytes, "<TestItems>\n");
