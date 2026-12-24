@@ -2235,6 +2235,29 @@ static int k618_dimming(struct dsi_display *d, int on)
 	return rc;
 }
 
+/* panels without em-cycle handling (sapphire): same sequence as the 5.15 mi_disp */
+static int k618_hbm_levels(struct dsi_panel *p, int val)
+{
+	enum dsi_cmd_set_type type = DSI_CMD_SET_MI_HBM_ON;
+	int rc, rc2;
+
+	if (val < 0 || val > 5)
+		return -EINVAL;
+	if (!val) {
+		rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_HBM_OFF, false);
+		rc2 = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_DIMMING_HBMOFF, false);
+		return rc ? rc : rc2;
+	}
+	if (p->cur_mode && p->cur_mode->priv_info &&
+	    p->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_MI_HBM_ON_L1].count)
+		type = DSI_CMD_SET_MI_HBM_ON_L1 + val - 1;
+	else if (val != 1)
+		return -EINVAL;
+	rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_DIMMING_HBMON, false);
+	rc2 = dsi_panel_tx_cmd_set(p, type, false);
+	return rc ? rc : rc2;
+}
+
 /*
  * stock set_disp_param DISP_FEATURE_HBM (0x18c6b8):
  *   M2 and M3 (0x18c6cc / 0x18c6dc):
@@ -2271,10 +2294,9 @@ static int k618_hbm(struct dsi_display *d, int val)
 		goto out;
 	}
 	if (!b || !(b->is_m2 || b->is_m3)) {
-		rc = dsi_panel_tx_cmd_set(p, val == 1 ? DSI_CMD_SET_MI_HBM_ON : DSI_CMD_SET_MI_HBM_OFF,
-					  false);
-		if (b)
-			b->hbm_on = val == 1;
+		rc = k618_hbm_levels(p, val);
+		if (b && !rc)
+			b->hbm_on = val != 0;
 		goto out;
 	}
 	if (val == 1) {
