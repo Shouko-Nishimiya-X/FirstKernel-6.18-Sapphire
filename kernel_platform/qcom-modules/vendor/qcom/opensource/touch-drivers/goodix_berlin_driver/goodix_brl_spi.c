@@ -58,6 +58,8 @@ static int goodix_spi_read_bra(struct device *dev, unsigned int addr,
 	if (!rx_buf || !tx_buf) {
 		ts_err("alloc tx/rx_buf failed, size:%d",
 			SPI_READ_PREFIX_LEN + len);
+		kfree(rx_buf);
+		kfree(tx_buf);
 		return -ENOMEM;
 	}
 
@@ -108,6 +110,8 @@ static int goodix_spi_read(struct device *dev, unsigned int addr,
 	if (!rx_buf || !tx_buf) {
 		ts_err("alloc tx/rx_buf failed, size:%d",
 			SPI_READ_PREFIX_LEN - 1 + len);
+		kfree(rx_buf);
+		kfree(tx_buf);
 		return -ENOMEM;
 	}
 
@@ -267,12 +271,18 @@ err_pdev:
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0))
 	static void goodix_spi_remove(struct spi_device *spi)
 	{
-	platform_device_unregister(goodix_pdev);
+	if (goodix_pdev) {
+		platform_device_unregister(goodix_pdev);
+		goodix_pdev = NULL;
+	}
 	}
 #else
 	static void goodix_spi_remove(struct spi_device *spi)
 	{
-	platform_device_unregister(goodix_pdev);
+	if (goodix_pdev) {
+		platform_device_unregister(goodix_pdev);
+		goodix_pdev = NULL;
+	}
 	return;
 	}
 #endif

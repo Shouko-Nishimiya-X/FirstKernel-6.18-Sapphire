@@ -38,6 +38,9 @@ u32 goodix_append_checksum(u8 *data, int len, int mode)
 	u32 checksum = 0;
 	int i;
 
+	if (!data || len < 0 || (mode != CHECKSUM_MODE_U8_LE && (len % 2)))
+		return 0;
+
 	checksum = 0;
 	if (mode == CHECKSUM_MODE_U8_LE) {
 		for (i = 0; i < len; i++)
@@ -137,6 +140,9 @@ void goodix_rotate_abcd2cbad(int tx, int rx, s16 *data)
 	int i;
 	int j;
 	int col;
+
+	if (!data || tx <= 0 || rx <= 0)
+		return;
 
 	temp_buf = kcalloc(size, sizeof(s16), GFP_KERNEL);
 	if (!temp_buf) {

@@ -336,7 +336,8 @@ static int goodix_parse_firmware(struct firmware_data *fw_data)
 	else
 		firmware = fw_data->firmware;
 
-	if (firmware->size < subsys_info_offset) {
+	if (firmware->size < subsys_info_offset ||
+		firmware->size < sizeof(*fw_summary)) {
 		ts_err("Invalid firmware size:%zu", firmware->size);
 		r = -EINVAL;
 		goto err_size;
@@ -377,6 +378,11 @@ static int goodix_parse_firmware(struct firmware_data *fw_data)
 	for (i = 0; i < fw_summary->subsys_num; i++) {
 		info_offset = subsys_info_offset +
 					i * FW_SUBSYS_INFO_SIZE;
+		if (info_offset + FW_SUBSYS_INFO_SIZE > firmware->size) {
+			ts_err("Subsys info exceed Firmware size");
+			r = -EINVAL;
+			goto err_size;
+		}
 
 		fw_summary->subsys[i].type = firmware->data[info_offset];
 		fw_summary->subsys[i].size =
@@ -384,8 +390,10 @@ static int goodix_parse_firmware(struct firmware_data *fw_data)
 
 		fw_summary->subsys[i].flash_addr =
 			le32_to_cpup((__le32 *)&firmware->data[info_offset + 5]);
-		if (fw_offset > firmware->size) {
+		if (fw_offset > firmware->size ||
+			fw_summary->subsys[i].size > firmware->size - fw_offset) {
 			ts_err("Sybsys offset exceed Firmware size");
+			r = -EINVAL;
 			goto err_size;
 		}
 

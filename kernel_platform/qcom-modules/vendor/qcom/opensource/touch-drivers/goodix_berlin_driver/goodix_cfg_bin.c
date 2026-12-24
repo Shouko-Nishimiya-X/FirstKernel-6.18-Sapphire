@@ -189,15 +189,31 @@ static int goodix_parse_cfg_bin(struct goodix_cfg_bin *cfg_bin)
 	/*get cfg_pkg's info*/
 	for (i = 0; i < cfg_bin->head.pkg_num; i++) {
 		/*get cfg pkg length*/
+		if (TS_CFG_BIN_HEAD_LEN + (i + 1) * TS_CFG_OFFSET_LEN >
+			cfg_bin->bin_data_len) {
+			ts_err("offset table exceed bin_data_len:%d",
+				cfg_bin->bin_data_len);
+			goto exit;
+		}
 		if (i == cfg_bin->head.pkg_num - 1) {
 			offset1 = cfg_bin->bin_data[TS_CFG_BIN_HEAD_LEN +
 					i * TS_CFG_OFFSET_LEN] +
 					(cfg_bin->bin_data[TS_CFG_BIN_HEAD_LEN +
 					i * TS_CFG_OFFSET_LEN + 1] << 8);
+			if (offset1 >= cfg_bin->bin_data_len) {
+				ts_err("offset1 exceed bin_data_len:%d", offset1);
+				goto exit;
+			}
 
 			cfg_bin->cfg_pkgs[i].pkg_len =
 					cfg_bin->bin_data_len - offset1;
 		} else {
+			if (TS_CFG_BIN_HEAD_LEN + (i + 2) * TS_CFG_OFFSET_LEN >
+				cfg_bin->bin_data_len) {
+				ts_err("offset table exceed bin_data_len:%d",
+					cfg_bin->bin_data_len);
+				goto exit;
+			}
 			offset1 = cfg_bin->bin_data[TS_CFG_BIN_HEAD_LEN +
 					i * TS_CFG_OFFSET_LEN] +
 					(cfg_bin->bin_data[TS_CFG_BIN_HEAD_LEN +
@@ -208,13 +224,17 @@ static int goodix_parse_cfg_bin(struct goodix_cfg_bin *cfg_bin)
 					(cfg_bin->bin_data[TS_CFG_BIN_HEAD_LEN +
 					i * TS_CFG_OFFSET_LEN + 3] << 8);
 
-			if (offset2 <= offset1) {
+			if (offset2 <= offset1 || offset2 > cfg_bin->bin_data_len) {
 				ts_err("offset error,pkg:%d, offset1:%d, offset2:%d",
 						i, offset1, offset2);
 				goto exit;
 			}
 
 			cfg_bin->cfg_pkgs[i].pkg_len = offset2 - offset1;
+		}
+		if (offset1 + TS_PKG_HEAD_LEN > cfg_bin->bin_data_len) {
+			ts_err("pkg head exceed bin_data_len:%d", offset1);
+			goto exit;
 		}
 		/*get cfg pkg head*/
 		memcpy(&cfg_bin->cfg_pkgs[i].cnst_info,
@@ -269,6 +289,10 @@ static int goodix_get_reg_and_cfg(struct goodix_ts_core *cd, u8 sensor_id,
 			goto err_out;
 		}
 
+		if (cfg_pkg->pkg_len < TS_PKG_HEAD_LEN) {
+			ts_err("invalid pkg_len:%u", cfg_pkg->pkg_len);
+			goto err_out;
+		}
 		cfg_len = cfg_pkg->pkg_len - TS_PKG_CONST_INFO_LEN -
 				TS_PKG_REG_INFO_LEN;
 		if (cfg_len > GOODIX_CFG_MAX_SIZE) {

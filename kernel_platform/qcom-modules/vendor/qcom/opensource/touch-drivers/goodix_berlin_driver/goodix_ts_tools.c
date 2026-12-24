@@ -93,8 +93,8 @@ static int async_read(struct goodix_tools_dev *dev, void __user *arg)
 			+ (i2c_msg_head[2] << 16) + (i2c_msg_head[3] << 24);
 	length = i2c_msg_head[4] + (i2c_msg_head[5] << 8)
 			+ (i2c_msg_head[6] << 16) + (i2c_msg_head[7] << 24);
-	if (length > MAX_BUF_LENGTH) {
-		ts_err("buffer too long:%d > %d", length, MAX_BUF_LENGTH);
+	if (!length || length > MAX_BUF_LENGTH) {
+		ts_err("invalid buffer length:%d (max %d)", length, MAX_BUF_LENGTH);
 		return -EINVAL;
 	}
 	databuf = kzalloc(length, GFP_KERNEL);
@@ -138,8 +138,8 @@ static int read_config_data(struct goodix_ts_core *ts_core, void __user *arg)
 	length = i2c_msg_head[4] + (i2c_msg_head[5] << 8)
 		 + (i2c_msg_head[6] << 16) + (i2c_msg_head[7] << 24);
 	ts_info("read config,reg_addr=0x%x, length=%d", reg_addr, length);
-	if (length > MAX_BUF_LENGTH) {
-		ts_err("buffer too long:%d > %d", length, MAX_BUF_LENGTH);
+	if (!length || length > MAX_BUF_LENGTH) {
+		ts_err("invalid buffer length:%d (max %d)", length, MAX_BUF_LENGTH);
 		return -EINVAL;
 	}
 	tmp_buf = kzalloc(length, GFP_KERNEL);
@@ -192,8 +192,8 @@ static int async_write(struct goodix_tools_dev *dev, void __user *arg)
 			+ (i2c_msg_head[2] << 16) + (i2c_msg_head[3] << 24);
 	length = i2c_msg_head[4] + (i2c_msg_head[5] << 8)
 			+ (i2c_msg_head[6] << 16) + (i2c_msg_head[7] << 24);
-	if (length > MAX_BUF_LENGTH) {
-		ts_err("buffer too long:%d > %d", length, MAX_BUF_LENGTH);
+	if (!length || length > MAX_BUF_LENGTH) {
+		ts_err("invalid buffer length:%d (max %d)", length, MAX_BUF_LENGTH);
 		return -EINVAL;
 	}
 
@@ -406,7 +406,8 @@ static int goodix_tools_release(struct inode *inode, struct file *filp)
 	int ret = 0;
 
 	/* when the last close this dev node unregister the module */
-	goodix_tools_dev->ts_core->tools_ctrl_sync = false;
+	if (goodix_tools_dev->ts_core)
+		goodix_tools_dev->ts_core->tools_ctrl_sync = false;
 	atomic_set(&goodix_tools_dev->in_use, 0);
 	goodix_ts_blocking_notify(NOTIFY_ESD_ON, NULL);
 	ret = goodix_unregister_ext_module(&goodix_tools_dev->module);
@@ -487,17 +488,23 @@ int goodix_tools_init(void)
 	goodix_tools_dev->module.priority = EXTMOD_PRIO_DBGTOOL;
 
 	ret = misc_register(&goodix_tools_miscdev);
-	if (ret)
+	if (ret) {
 		ts_err("Debug tools miscdev register failed");
-	else
+		kfree(goodix_tools_dev);
+		goodix_tools_dev = NULL;
+	} else {
 		ts_info("Debug tools miscdev register success");
+	}
 
 	return ret;
 }
 
 void goodix_tools_exit(void)
 {
+	if (!goodix_tools_dev)
+		return;
 	misc_deregister(&goodix_tools_miscdev);
 	kfree(goodix_tools_dev);
+	goodix_tools_dev = NULL;
 	ts_info("Debug tools miscdev exit");
 }

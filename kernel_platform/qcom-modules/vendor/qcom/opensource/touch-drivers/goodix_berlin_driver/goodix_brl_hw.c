@@ -52,10 +52,10 @@ enum brl_request_code {
 
 static int brl_select_spi_mode(struct goodix_ts_core *cd)
 {
-	int ret;
+	int ret = -EINVAL;
 	int i;
 	u8 w_value = GOODIX_SPI_NORMAL_MODE_0;
-	u8 r_value;
+	u8 r_value = 0;
 
 	if (cd->bus->bus_type == GOODIX_BUS_TYPE_I2C ||
 			cd->bus->ic_type != IC_TYPE_BERLIN_A)
@@ -241,13 +241,13 @@ static int brl_power_on(struct goodix_ts_core *cd, bool on)
 				ret = regulator_set_load(cd->avdd, REG_RESUME_CURRENT);
 				if (ret) {
 					ts_err("vdd regulator set_load failed ret=%d", ret);
-					return ret;
+					goto power_off;
 				}
 				ret = regulator_set_voltage(cd->avdd, REG_RESUME_MIN_VOLTAGE,
 							REG_RESUME_MAX_VOLTAGE);
 				if (ret) {
 					ts_err("vdd regulator set_vtg failed ret=%d", ret);
-					return ret;
+					goto power_off;
 				}
 			}
 			ret = regulator_enable(cd->avdd);
@@ -647,8 +647,9 @@ static int brl_read_config(struct goodix_ts_core *cd, u8 *cfg, int size)
 	}
 
 	cfg_head.cfg_len = le16_to_cpu(cfg_head.cfg_len);
-	if (cfg_head.cfg_len > misc->fw_buffer_max_len ||
-		cfg_head.cfg_len > size) {
+	if (size < (int)sizeof(cfg_head) ||
+		cfg_head.cfg_len > misc->fw_buffer_max_len ||
+		cfg_head.cfg_len > size - (int)sizeof(cfg_head)) {
 		ts_err("cfg len exceed buffer size %d > %d", cfg_head.cfg_len,
 			misc->fw_buffer_max_len);
 		ret = -EINVAL;
@@ -964,7 +965,7 @@ static int brl_get_ic_info(struct goodix_ts_core *cd,
 			continue;
 		}
 		length = le16_to_cpu(length);
-		if (length >= GOODIX_IC_INFO_MAX_LEN) {
+		if (!length || length >= GOODIX_IC_INFO_MAX_LEN) {
 			ts_info("invalid ic info length %d, retry %d",
 				length, i);
 			continue;
@@ -1330,9 +1331,15 @@ static int brld_get_framedata(struct goodix_ts_core *cd,
 	}
 
 	frame_head = (struct frame_head *)frame_buf;
-	if (checksum_cmp(frame_buf, frame_head->cur_frame_len,
+	if (frame_head->cur_frame_len > GOODIX_MAX_FRAMEDATA_LEN ||
+		checksum_cmp(frame_buf, frame_head->cur_frame_len,
 			CHECKSUM_MODE_U16_LE)) {
 		ts_err("frame body checksum error");
+		return -EINVAL;
+	}
+	if (cd->ic_info.misc.mutual_struct_len < 8) {
+		ts_err("invalid mutual_struct_len %u",
+			cd->ic_info.misc.mutual_struct_len);
 		return -EINVAL;
 	}
 	cur_ptr = frame_buf;
