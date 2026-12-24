@@ -853,6 +853,12 @@ static int rawdata_proc_show(struct seq_file *m, void *v)
 
 	rx = info->buff[0];
 	tx = info->buff[1];
+	if (tx <= 0 || rx <= 0 ||
+	    (size_t)tx * (size_t)rx > (ARRAY_SIZE(info->buff) - 2) / 2) {
+		ts_err("invalid rawdata dimensions tx:%d rx:%d", tx, rx);
+		ret = -EINVAL;
+		goto exit;
+	}
 	seq_printf(m, "TX:%d  RX:%d\n", tx, rx);
 	seq_puts(m, "mutual_rawdata:\n");
 	index = 2;
@@ -1339,7 +1345,7 @@ static int goodix_ts_power_init(struct goodix_ts_core *core_data)
 	if (strlen(ts_bdata->avdd_name)) {
 		core_data->avdd = devm_regulator_get(dev, ts_bdata->avdd_name);
 		if (IS_ERR_OR_NULL(core_data->avdd)) {
-			ret = PTR_ERR(core_data->avdd);
+			ret = core_data->avdd ? PTR_ERR(core_data->avdd) : -ENODEV;
 			ts_err("Failed to get regulator avdd:%d", ret);
 			core_data->avdd = NULL;
 			return ret;
@@ -1351,7 +1357,7 @@ static int goodix_ts_power_init(struct goodix_ts_core *core_data)
 		core_data->iovdd = devm_regulator_get(dev,
 				 ts_bdata->iovdd_name);
 		if (IS_ERR_OR_NULL(core_data->iovdd)) {
-			ret = PTR_ERR(core_data->iovdd);
+			ret = core_data->iovdd ? PTR_ERR(core_data->iovdd) : -ENODEV;
 			ts_err("Failed to get regulator iovdd:%d", ret);
 			core_data->iovdd = NULL;
 		}
@@ -2599,12 +2605,22 @@ skip_to_power_gpio_setup:
 	core_data->ready = true;
 
 	/* Try start a thread to get config-bin info */
-	goodix_start_later_init(core_data);
+	ret = goodix_start_later_init(core_data);
+	if (ret) {
+		ts_err("failed start later init thread:%d", ret);
+		goodix_ts_unregister_notifier(&core_data->ts_notifier);
+		if (is_primary)
+			goodix_tools_exit();
+		goodix_modules.core_data = NULL;
+		goto err_out;
+	}
 
 	ts_info("goodix_ts_core probe success");
 	return 0;
 
 err_out:
+	if (core_data->power_on)
+		goodix_ts_power_off(core_data);
 	devm_kfree(&pdev->dev, core_data);
 	core_module_prob_sate = CORE_MODULE_PROB_FAILED;
 	ts_err("goodix_ts_core failed, ret:%d", ret);
@@ -2643,8 +2659,10 @@ static void goodix_ts_remove(struct platform_device *pdev)
 		goodix_ts_pen_dev_remove(core_data);
 		goodix_ts_sysfs_exit(core_data);
 		goodix_ts_procfs_exit(core_data);
-		goodix_ts_power_off(core_data);
 	}
+	goodix_ts_power_off(core_data);
+	if (goodix_modules.core_data == core_data)
+		goodix_modules.core_data = NULL;
 
 	return;
 }

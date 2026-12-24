@@ -94,8 +94,8 @@ static ssize_t fts_debug_write(
     struct fts_ts_data *ts_data = fts_data;
     struct ftxxxx_proc *proc = &ts_data->proc;
 
-    if (buflen <= 1) {
-        FTS_ERROR("apk proc wirte count(%d) fail", buflen);
+    if (count <= 1 || count > (128 * 1024)) {
+        FTS_ERROR("apk proc wirte count(%zu) fail", count);
         return -EINVAL;
     }
 
@@ -219,8 +219,8 @@ static ssize_t fts_debug_read(
     struct fts_ts_data *ts_data = fts_data;
     struct ftxxxx_proc *proc = &ts_data->proc;
 
-    if (buflen <= 0) {
-        FTS_ERROR("apk proc read count(%d) fail", buflen);
+    if (count == 0 || count > (128 * 1024)) {
+        FTS_ERROR("apk proc read count(%zu) fail", count);
         return -EINVAL;
     }
 
@@ -504,7 +504,7 @@ int fts_create_apk_debug_channel(struct fts_ts_data *ts_data)
 {
     struct ftxxxx_proc *proc = &ts_data->proc;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0))
-    proc->proc_entry = proc_create(PROC_NAME, 0777, NULL, &fts_proc_fops);
+    proc->proc_entry = proc_create(PROC_NAME, 0660, NULL, &fts_proc_fops);
     if (NULL == proc->proc_entry) {
         FTS_ERROR("create proc entry fail");
         return -ENOMEM;
@@ -695,32 +695,31 @@ static ssize_t fts_tprwreg_show(
         }
     } else {
         if (RWREG_OP_READ == rw_op.type) {
-            count = snprintf(buf, PAGE_SIZE, "Read Reg: [%02X]-[%02X]\n", rw_op.reg, rw_op.reg + rw_op.len);
-            count += snprintf(buf + count, PAGE_SIZE, "Result: ");
+            count = scnprintf(buf, PAGE_SIZE, "Read Reg: [%02X]-[%02X]\n", rw_op.reg, rw_op.reg + rw_op.len);
+            count += scnprintf(buf + count, PAGE_SIZE - count, "Result: ");
             if (rw_op.res) {
-                count += snprintf(buf + count, PAGE_SIZE, "failed, ret: %d\n", rw_op.res);
+                count += scnprintf(buf + count, PAGE_SIZE - count, "failed, ret: %d\n", rw_op.res);
             } else {
                 if (rw_op.opbuf) {
-                    for (i = 0; i < rw_op.len; i++) {
-                        count += snprintf(buf + count, PAGE_SIZE, "%02X ", rw_op.opbuf[i]);
+                    for (i = 0; i < rw_op.len && count < PAGE_SIZE - 1; i++) {
+                        count += scnprintf(buf + count, PAGE_SIZE - count, "%02X ", rw_op.opbuf[i]);
                     }
-                    count += snprintf(buf + count, PAGE_SIZE, "\n");
+                    count += scnprintf(buf + count, PAGE_SIZE - count, "\n");
                 }
             }
         } else {
-            ;
-            count = snprintf(buf, PAGE_SIZE, "Write Reg: [%02X]-[%02X]\n", rw_op.reg, rw_op.reg + rw_op.len - 1);
-            count += snprintf(buf + count, PAGE_SIZE, "Write Data: ");
+            count = scnprintf(buf, PAGE_SIZE, "Write Reg: [%02X]-[%02X]\n", rw_op.reg, rw_op.reg + rw_op.len - 1);
+            count += scnprintf(buf + count, PAGE_SIZE - count, "Write Data: ");
             if (rw_op.opbuf) {
-                for (i = 1; i < rw_op.len; i++) {
-                    count += snprintf(buf + count, PAGE_SIZE, "%02X ", rw_op.opbuf[i]);
+                for (i = 1; i < rw_op.len && count < PAGE_SIZE - 1; i++) {
+                    count += scnprintf(buf + count, PAGE_SIZE - count, "%02X ", rw_op.opbuf[i]);
                 }
-                count += snprintf(buf + count, PAGE_SIZE, "\n");
+                count += scnprintf(buf + count, PAGE_SIZE - count, "\n");
             }
             if (rw_op.res) {
-                count += snprintf(buf + count, PAGE_SIZE, "Result: failed, ret: %d\n", rw_op.res);
+                count += scnprintf(buf + count, PAGE_SIZE - count, "Result: failed, ret: %d\n", rw_op.res);
             } else {
-                count += snprintf(buf + count, PAGE_SIZE, "Result: success\n");
+                count += scnprintf(buf + count, PAGE_SIZE - count, "Result: success\n");
             }
         }
         /*if (rw_op.opbuf) {
@@ -1118,8 +1117,9 @@ static ssize_t fts_log_level_store(
     struct input_dev *input_dev = fts_data->input_dev;
 
     FTS_FUNC_ENTER();
+    if (sscanf(buf, "%d", &value) != 1)
+        return -EINVAL;
     mutex_lock(&input_dev->mutex);
-    sscanf(buf, "%d", &value);
     FTS_DEBUG("log level:%d->%d", fts_data->log_level, value);
     fts_data->log_level = value;
     mutex_unlock(&input_dev->mutex);
@@ -1195,5 +1195,9 @@ int fts_create_sysfs(struct fts_ts_data *ts_data)
 int fts_remove_sysfs(struct fts_ts_data *ts_data)
 {
     sysfs_remove_group(&ts_data->dev->kobj, &fts_attribute_group);
+    if (rw_op.opbuf) {
+        kfree(rw_op.opbuf);
+        rw_op.opbuf = NULL;
+    }
     return 0;
 }

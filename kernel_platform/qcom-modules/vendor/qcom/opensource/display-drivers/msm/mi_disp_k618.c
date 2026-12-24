@@ -2235,6 +2235,29 @@ static int k618_dimming(struct dsi_display *d, int on)
 	return rc;
 }
 
+/* panels without em-cycle handling (sapphire): same sequence as the 5.15 mi_disp */
+static int k618_hbm_levels(struct dsi_panel *p, int val)
+{
+	enum dsi_cmd_set_type type = DSI_CMD_SET_MI_HBM_ON;
+	int rc, rc2;
+
+	if (val < 0 || val > 5)
+		return -EINVAL;
+	if (!val) {
+		rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_HBM_OFF, false);
+		rc2 = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_DIMMING_HBMOFF, false);
+		return rc ? rc : rc2;
+	}
+	if (p->cur_mode && p->cur_mode->priv_info &&
+	    p->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_MI_HBM_ON_L1 + val - 1].count)
+		type = DSI_CMD_SET_MI_HBM_ON_L1 + val - 1;
+	else if (val != 1)
+		return -EINVAL;
+	rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_DIMMING_HBMON, false);
+	rc2 = dsi_panel_tx_cmd_set(p, type, false);
+	return rc ? rc : rc2;
+}
+
 /*
  * stock set_disp_param DISP_FEATURE_HBM (0x18c6b8):
  *   M2 and M3 (0x18c6cc / 0x18c6dc):
@@ -2271,10 +2294,9 @@ static int k618_hbm(struct dsi_display *d, int val)
 		goto out;
 	}
 	if (!b || !(b->is_m2 || b->is_m3)) {
-		rc = dsi_panel_tx_cmd_set(p, val == 1 ? DSI_CMD_SET_MI_HBM_ON : DSI_CMD_SET_MI_HBM_OFF,
-					  false);
-		if (b)
-			b->hbm_on = val == 1;
+		rc = k618_hbm_levels(p, val);
+		if (b && !rc)
+			b->hbm_on = val != 0;
 		goto out;
 	}
 	if (val == 1) {
@@ -2285,12 +2307,14 @@ static int k618_hbm(struct dsi_display *d, int val)
 			k618_patch_reg(b, p, K618_UPD_HBM_ON, 0x53, &zero53, 1, false);
 		}
 		rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_HBM_ON, false);
-		b->hbm_on = true;
+		if (!rc)
+			b->hbm_on = true;
 	} else {
 		k618_patch_reg(b, p, K618_UPD_HBM_OFF, 0x51, dbv_7ff, 2, true);
 		k618_patch_reg(b, p, K618_UPD_HBM_OFF, 0x53, b->is_m2 ? &off53 : &zero53, 1, false);
 		rc = dsi_panel_tx_cmd_set(p, DSI_CMD_SET_MI_HBM_OFF, false);
-		b->hbm_on = false;
+		if (!rc)
+			b->hbm_on = false;
 	}
 	b->last_bl = 0x7ff;
 out:
@@ -3585,17 +3609,24 @@ static int k618_release(struct inode *ino, struct file *f)
 	unsigned long flags;
 	int id, bit;
 
-	spin_lock_irqsave(&g_mi->client_lock, flags);
-	list_del(&c->link);
-	list_for_each_entry_safe(e, t, &c->event_list, link) {
-		list_del(&e->link);
-		kfree(e);
+	if (g_mi) {
+		spin_lock_irqsave(&g_mi->client_lock, flags);
+		list_del(&c->link);
+		list_for_each_entry_safe(e, t, &c->event_list, link) {
+			list_del(&e->link);
+			kfree(e);
+		}
+		spin_unlock_irqrestore(&g_mi->client_lock, flags);
+		for (id = 0; id < MI_DISP_MAX; id++)
+			for_each_set_bit(bit, c->evbit[id], MI_DISP_EVENT_MAX)
+				if (bit == MI_DISP_EVENT_BRIGHTNESS_CLONE)
+					atomic_dec(&g_mi->clone_subs);
+	} else {
+		list_for_each_entry_safe(e, t, &c->event_list, link) {
+			list_del(&e->link);
+			kfree(e);
+		}
 	}
-	spin_unlock_irqrestore(&g_mi->client_lock, flags);
-	for (id = 0; id < MI_DISP_MAX; id++)
-		for_each_set_bit(bit, c->evbit[id], MI_DISP_EVENT_MAX)
-			if (bit == MI_DISP_EVENT_BRIGHTNESS_CLONE)
-				atomic_dec(&g_mi->clone_subs);
 	kfree(c);
 	return 0;
 }
@@ -3603,9 +3634,16 @@ static int k618_release(struct inode *ino, struct file *f)
 static __poll_t k618_poll(struct file *f, struct poll_table_struct *wait)
 {
 	struct k618_client *c = f->private_data;
+	unsigned long flags;
+	bool empty;
 
+	if (!g_mi)
+		return EPOLLHUP;
 	poll_wait(f, &c->event_wait, wait);
-	return list_empty(&c->event_list) ? 0 : (EPOLLIN | EPOLLRDNORM);
+	spin_lock_irqsave(&g_mi->client_lock, flags);
+	empty = list_empty(&c->event_list);
+	spin_unlock_irqrestore(&g_mi->client_lock, flags);
+	return empty ? 0 : (EPOLLIN | EPOLLRDNORM);
 }
 
 static ssize_t k618_read(struct file *f, char __user *buf, size_t count, loff_t *off)
@@ -3721,9 +3759,11 @@ static long k618_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
 		struct disp_doze_brightness_req *r = (void *)kdata;
 
 		if (disp_ok(r->base.disp_id)) {
-			k618_doze(g_mi->disp[r->base.disp_id], r->doze_brightness);
-			g_mi->doze_brightness[r->base.disp_id] = r->doze_brightness;
-			k618_notify_u32(r->base.disp_id, MI_DISP_EVENT_DOZE, r->doze_brightness);
+			rc = k618_doze(g_mi->disp[r->base.disp_id], r->doze_brightness);
+			if (!rc) {
+				g_mi->doze_brightness[r->base.disp_id] = r->doze_brightness;
+				k618_notify_u32(r->base.disp_id, MI_DISP_EVENT_DOZE, r->doze_brightness);
+			}
 		}
 		break;
 	}
@@ -4040,12 +4080,9 @@ static int k618_mi_disp_init_locked(void)
 		rc = PTR_ERR(mi->pdev);
 		goto err_class;
 	}
-	g_mi = mi;
-
 	/* create disp-DSI-0 straight away so the composer's early panel_info read succeeds;
 	 * the real display pointer is filled in by k618_mi_disp_attach() when the panel binds
 	 */
-	k618_mi_disp_attach(NULL);
 	mi->ddev[MI_DISP_PRIMARY] =
 		device_create_with_groups(mi->class, mi->pdev, MKDEV(0, 0), NULL,
 					  k618_groups, "disp-DSI-%d", MI_DISP_PRIMARY);
@@ -4053,6 +4090,7 @@ static int k618_mi_disp_init_locked(void)
 		mi->ddev[MI_DISP_PRIMARY] = NULL;
 
 	k618_hw_init();	/* stock mi_disp_feature_init() -> hwconf_init() */
+	g_mi = mi;
 	pr_info("mi_display ready: /dev/mi_display/disp_feature, version %#06x\n",
 		MI_DISP_FEATURE_VERSION);
 	return 0;
@@ -4081,11 +4119,16 @@ int k618_mi_disp_init(void)
 
 void k618_mi_disp_exit(void)
 {
-	struct k618_mi *mi = g_mi;
+	struct k618_mi *mi;
 	int id;
 
-	if (!mi)
+	mutex_lock(&k618_init_lock);
+	mi = g_mi;
+	if (!mi) {
+		mutex_unlock(&k618_init_lock);
 		return;
+	}
+	g_mi = NULL;
 	k618_hw_exit();
 	for (id = 0; id < MI_DISP_MAX; id++) {
 		cancel_delayed_work_sync(&mi->dimming_work[id]);
@@ -4096,6 +4139,6 @@ void k618_mi_disp_exit(void)
 	class_destroy(mi->class);
 	cdev_del(&mi->cdev);
 	unregister_chrdev_region(mi->dev_id, 1);
-	g_mi = NULL;
 	kfree(mi);
+	mutex_unlock(&k618_init_lock);
 }

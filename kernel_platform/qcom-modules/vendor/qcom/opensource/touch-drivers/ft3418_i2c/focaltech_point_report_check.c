@@ -59,7 +59,11 @@ static void fts_prc_func(struct work_struct *work)
                                   struct fts_ts_data, prc_work.work);
     struct input_dev *input_dev = ts_data->input_dev;
     u32 finger_count = 0;
-    u32 max_touches = fts_data->pdata->max_touch_number;
+    u32 max_touches;
+
+    if (!input_dev || !ts_data->pdata)
+        return;
+    max_touches = ts_data->pdata->max_touch_number;
 
     FTS_FUNC_ENTER();
     mutex_lock(&ts_data->report_mutex);
@@ -85,9 +89,10 @@ static void fts_prc_func(struct work_struct *work)
 *****************************************************************************/
 void fts_prc_queue_work(struct fts_ts_data *ts_data)
 {
-    cancel_delayed_work_sync(&ts_data->prc_work);
-    queue_delayed_work(ts_data->ts_workqueue, &ts_data->prc_work,
-                       msecs_to_jiffies(POINT_REPORT_CHECK_WAIT_TIME));
+    if (!ts_data || !ts_data->ts_workqueue)
+        return;
+    mod_delayed_work(ts_data->ts_workqueue, &ts_data->prc_work,
+                     msecs_to_jiffies(POINT_REPORT_CHECK_WAIT_TIME));
 }
 
 /*****************************************************************************
@@ -122,7 +127,8 @@ int fts_point_report_check_init(struct fts_ts_data *ts_data)
 int fts_point_report_check_exit(struct fts_ts_data *ts_data)
 {
     FTS_FUNC_ENTER();
-
+    if (ts_data && ts_data->ts_workqueue)
+        cancel_delayed_work_sync(&ts_data->prc_work);
     FTS_FUNC_EXIT();
     return 0;
 }

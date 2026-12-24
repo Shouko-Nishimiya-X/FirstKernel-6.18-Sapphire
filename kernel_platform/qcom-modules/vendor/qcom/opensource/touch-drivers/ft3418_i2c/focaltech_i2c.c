@@ -72,7 +72,8 @@ int fts_read(u8 *cmd, u32 cmdlen, u8 *data, u32 datalen)
     int msg_num = 0;
 
     /* must have data when read */
-    if (!ts_data || !ts_data->client || !data || !datalen
+    if (!ts_data || !ts_data->client || !ts_data->bus_tx_buf
+        || !ts_data->bus_rx_buf || !data || !datalen || (cmdlen && !cmd)
         || (datalen >= I2C_BUF_LENGTH) || (cmdlen >= I2C_BUF_LENGTH)) {
         FTS_ERROR("fts_data/client/cmdlen(%d)/data/datalen(%d) is invalid",
                   cmdlen, datalen);
@@ -82,7 +83,6 @@ int fts_read(u8 *cmd, u32 cmdlen, u8 *data, u32 datalen)
     mutex_lock(&ts_data->bus_lock);
     memset(&msg_list[0], 0, sizeof(struct i2c_msg));
     memset(&msg_list[1], 0, sizeof(struct i2c_msg));
-    memcpy(ts_data->bus_tx_buf, cmd, cmdlen);
     msg_list[0].addr = ts_data->client->addr;
     msg_list[0].flags = 0;
     msg_list[0].len = cmdlen;
@@ -92,6 +92,7 @@ int fts_read(u8 *cmd, u32 cmdlen, u8 *data, u32 datalen)
     msg_list[1].len = datalen;
     msg_list[1].buf = ts_data->bus_rx_buf;
     if (cmd && cmdlen) {
+        memcpy(ts_data->bus_tx_buf, cmd, cmdlen);
         msg = &msg_list[0];
         msg_num = 2;
     } else {
@@ -101,8 +102,11 @@ int fts_read(u8 *cmd, u32 cmdlen, u8 *data, u32 datalen)
 
     for (i = 0; i < I2C_RETRY_NUMBER; i++) {
         ret = i2c_transfer(ts_data->client->adapter, msg, msg_num);
-        if (ret < 0) {
-            FTS_ERROR("i2c_transfer(read) fail,ret:%d", ret);
+        if (ret != msg_num) {
+            FTS_ERROR("i2c_transfer(read) fail,ret:%d (expected %d)",
+                      ret, msg_num);
+            if (ret >= 0)
+                ret = -EIO;
         } else {
             memcpy(data, ts_data->bus_rx_buf, datalen);
             break;
@@ -120,8 +124,8 @@ int fts_write(u8 *writebuf, u32 writelen)
     struct fts_ts_data *ts_data = fts_data;
     struct i2c_msg msgs;
 
-    if (!ts_data || !ts_data->client || !writebuf || !writelen
-        || (writelen >= I2C_BUF_LENGTH)) {
+    if (!ts_data || !ts_data->client || !ts_data->bus_tx_buf
+        || !writebuf || !writelen || (writelen >= I2C_BUF_LENGTH)) {
         FTS_ERROR("fts_data/client/data/datalen(%d) is invalid", writelen);
         return -EINVAL;
     }
@@ -135,8 +139,10 @@ int fts_write(u8 *writebuf, u32 writelen)
     msgs.buf = ts_data->bus_tx_buf;
     for (i = 0; i < I2C_RETRY_NUMBER; i++) {
         ret = i2c_transfer(ts_data->client->adapter, &msgs, 1);
-        if (ret < 0) {
-            FTS_ERROR("i2c_transfer(write) fail,ret:%d", ret);
+        if (ret != 1) {
+            FTS_ERROR("i2c_transfer(write) fail,ret:%d (expected 1)", ret);
+            if (ret >= 0)
+                ret = -EIO;
         } else {
             break;
         }
@@ -171,6 +177,8 @@ int fts_bus_init(struct fts_ts_data *ts_data)
     ts_data->bus_rx_buf = kzalloc(I2C_BUF_LENGTH, GFP_KERNEL);
     if (NULL == ts_data->bus_rx_buf) {
         FTS_ERROR("failed to allocate memory for bus_rx_buf");
+        kfree(ts_data->bus_tx_buf);
+        ts_data->bus_tx_buf = NULL;
         return -ENOMEM;
     }
     FTS_FUNC_EXIT();
