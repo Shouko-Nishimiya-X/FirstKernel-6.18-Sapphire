@@ -52,11 +52,10 @@
 * Private enumerations, structures and unions using typedef
 *****************************************************************************/
 struct fts_esdcheck_st {
-    u8      mode                : 1;    /* 1- need check esd 0- no esd check */
-    u8      suspend             : 1;
-    u8      proc_debug          : 1;    /* apk or adb use */
-    u8      intr                : 1;    /* 1- Interrupt trigger */
-    u8      unused              : 4;
+    u8      mode;                       /* 1- need check esd 0- no esd check */
+    u8      suspend;
+    u8      proc_debug;                 /* apk or adb use */
+    u8      intr;                       /* 1- Interrupt trigger */
     u8      intr_cnt;
     u8      flow_work_hold_cnt;         /* Flow Work Cnt(reg0x91) keep a same value for x times. >=5 times is ESD, need reset */
     u8      flow_work_cnt_last;         /* Save Flow Work Cnt(reg0x91) value */
@@ -327,8 +326,10 @@ int fts_esdcheck_switch(bool enable)
 {
     struct fts_ts_data *ts_data = fts_data;
     FTS_FUNC_ENTER();
-    if (fts_esdcheck_data.mode == ENABLE) {
-        if (enable) {
+    if (!ts_data || !ts_data->ts_workqueue)
+        return -EINVAL;
+    if (enable) {
+        if (fts_esdcheck_data.mode == ENABLE) {
             FTS_DEBUG("ESD check start");
             fts_esdcheck_data.flow_work_hold_cnt = 0;
             fts_esdcheck_data.flow_work_cnt_last = 0;
@@ -337,10 +338,10 @@ int fts_esdcheck_switch(bool enable)
             queue_delayed_work(ts_data->ts_workqueue,
                                &ts_data->esdcheck_work,
                                msecs_to_jiffies(ESDCHECK_WAIT_TIME));
-        } else {
-            FTS_DEBUG("ESD check stop");
-            cancel_delayed_work_sync(&ts_data->esdcheck_work);
         }
+    } else {
+        FTS_DEBUG("ESD check stop");
+        cancel_delayed_work_sync(&ts_data->esdcheck_work);
     }
 
     FTS_FUNC_EXIT();
@@ -382,8 +383,8 @@ static ssize_t fts_esdcheck_store(
         fts_esdcheck_switch(ENABLE);
     } else if (FTS_SYSFS_ECHO_OFF(buf)) {
         FTS_DEBUG("disable esdcheck");
-        fts_esdcheck_switch(DISABLE);
         fts_esdcheck_data.mode = DISABLE;
+        fts_esdcheck_switch(DISABLE);
     }
     mutex_unlock(&input_dev->mutex);
 
@@ -451,14 +452,23 @@ int fts_esdcheck_init(struct fts_ts_data *ts_data)
     fts_esdcheck_data.intr = 0;
     fts_esdcheck_data.intr_cnt = 0;
     fts_esdcheck_switch(ENABLE);
-    fts_create_esd_sysfs(ts_data->dev);
+    if (fts_create_esd_sysfs(ts_data->dev)) {
+        FTS_ERROR("fts_create_esd_sysfs failed");
+        fts_esdcheck_data.mode = DISABLE;
+        cancel_delayed_work_sync(&ts_data->esdcheck_work);
+        return -ENOMEM;
+    }
     FTS_FUNC_EXIT();
     return 0;
 }
 
 int fts_esdcheck_exit(struct fts_ts_data *ts_data)
 {
-    sysfs_remove_group(&ts_data->dev->kobj, &fts_esd_group);
+    fts_esdcheck_data.mode = DISABLE;
+    if (ts_data && ts_data->ts_workqueue)
+        cancel_delayed_work_sync(&ts_data->esdcheck_work);
+    if (ts_data && ts_data->dev)
+        sysfs_remove_group(&ts_data->dev->kobj, &fts_esd_group);
     return 0;
 }
 #endif /* FTS_ESDCHECK_EN */
