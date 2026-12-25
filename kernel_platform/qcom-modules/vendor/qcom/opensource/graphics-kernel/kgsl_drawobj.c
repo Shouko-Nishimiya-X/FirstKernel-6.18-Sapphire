@@ -611,6 +611,10 @@ static int drawobj_add_sync_fence(struct kgsl_device *device,
 	if (copy_struct_from_user(&sync, sizeof(sync), data, datasize))
 		return -EFAULT;
 
+	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
+	if (!priv)
+		return -ENOMEM;
+
 	kref_get(&drawobj->refcount);
 
 	id = syncobj->numsyncs++;
@@ -622,8 +626,6 @@ static int drawobj_add_sync_fence(struct kgsl_device *device,
 	event->syncobj = syncobj;
 	event->device = device;
 	event->context = NULL;
-
-	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
 
 	set_bit(event->id, &syncobj->pending);
 

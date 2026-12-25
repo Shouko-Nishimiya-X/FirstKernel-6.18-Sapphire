@@ -950,7 +950,7 @@ static int _qcota_debug_init(void)
 	_debug_qcota = 0;
 	dent = debugfs_create_file(name, 0644, _debug_dent,
 				&_debug_qcota, &_debug_stats_ops);
-	if (dent == NULL) {
+	if (IS_ERR(dent)) {
 		pr_err("qcota debugfs_create_file fail, error %ld\n",
 					PTR_ERR(dent));
 		rc = PTR_ERR(dent);

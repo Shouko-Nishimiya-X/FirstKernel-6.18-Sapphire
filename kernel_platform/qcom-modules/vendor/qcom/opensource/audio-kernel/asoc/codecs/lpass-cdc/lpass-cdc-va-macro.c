@@ -2549,7 +2549,11 @@ static int lpass_cdc_va_macro_probe(struct platform_device *pdev)
 	}
 	va_priv->lpass_audio_hw_vote = lpass_audio_hw_vote;
 
-	if (of_parse_phandle(pdev->dev.of_node, micb_supply_str, 0)) {
+	{
+		struct device_node *micb_np = of_parse_phandle(pdev->dev.of_node, micb_supply_str, 0);
+
+		if (micb_np) {
+			of_node_put(micb_np);
 		va_priv->micb_supply = devm_regulator_get(&pdev->dev,
 						micb_supply_str1);
 		if (IS_ERR(va_priv->micb_supply)) {
@@ -2579,6 +2583,7 @@ static int lpass_cdc_va_macro_probe(struct platform_device *pdev)
 				pdev->dev.of_node->full_name);
 			return ret;
 		}
+	}
 	}
 	use_clk_id = VA_CORE_CLK; /* default to using VA CORE CLK */
 	if (of_find_property(pdev->dev.of_node, "qcom,use-clk-id", NULL)) {

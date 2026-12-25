@@ -1346,8 +1346,9 @@ static void a6xx_gx_cpr_toggle(struct kgsl_device *device)
 			return;
 
 		gx_cpr_virt = devm_ioremap_resource(&device->pdev->dev, res);
-		if (!gx_cpr_virt) {
+		if (IS_ERR(gx_cpr_virt)) {
 			dev_err(device->dev, "Failed to map GX CPR\n");
+			gx_cpr_virt = NULL;
 			return;
 		}
 	}

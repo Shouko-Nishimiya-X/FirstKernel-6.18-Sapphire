@@ -44,7 +44,6 @@ const struct file_operations msm_mmrm_debugfs_info_fops = {
 struct dentry *msm_mmrm_debugfs_init(void)
 {
 	struct dentry *dir;
-	int file_val;
 
 	/* create a directory in debugfs root (/sys/kernel/debug) */
 	dir = debugfs_create_dir("msm_mmrm", NULL);
@@ -54,8 +53,9 @@ struct dentry *msm_mmrm_debugfs_init(void)
 	}
 
 	/* basic info */
-	if (!debugfs_create_file("info", 0444, dir, &file_val, &msm_mmrm_debugfs_info_fops)) {
+	if (IS_ERR_OR_NULL(debugfs_create_file("info", 0444, dir, NULL, &msm_mmrm_debugfs_info_fops))) {
 		d_mpr_e("%s: Call to debugfs_create_file(%s) failed!\n", __func__, "info");
+		debugfs_remove_recursive(dir);
 		goto failed_create_dir;
 	}
 

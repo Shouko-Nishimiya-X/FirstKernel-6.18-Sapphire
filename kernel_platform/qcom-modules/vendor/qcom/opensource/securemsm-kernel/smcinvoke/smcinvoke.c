@@ -2798,9 +2798,9 @@ static int smcinvoke_probe(struct platform_device *pdev)
 	}
 	class_dev = device_create(driver_class, NULL, smcinvoke_device_no,
 						NULL, SMCINVOKE_DEV);
-	if (!class_dev) {
+	if (IS_ERR(class_dev)) {
+		rc = PTR_ERR(class_dev);
 		pr_err("class_device_create failed %d\n", rc);
-		rc = -ENOMEM;
 		goto exit_destroy_class;
 	}
 

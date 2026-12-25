@@ -943,7 +943,11 @@ static int bt_dt_parse_vreg_info(struct device *dev,
 	pr_debug("%s: vreg dev tree parse for %s\n", __func__, vreg_name);
 
 	snprintf(prop_name, sizeof(prop_name), "%s-supply", vreg_name);
-	if (of_parse_phandle(np, prop_name, 0)) {
+	{
+		struct device_node *supply_np = of_parse_phandle(np, prop_name, 0);
+
+		if (supply_np) {
+			of_node_put(supply_np);
 		vreg->reg = regulator_get(dev, vreg_name);
 		if (IS_ERR(vreg->reg)) {
 			ret = PTR_ERR(vreg->reg);
@@ -969,9 +973,10 @@ static int bt_dt_parse_vreg_info(struct device *dev,
 		pr_debug("%s: Got regulator: %s, min_vol: %u, max_vol: %u, load_curr: %u,is_retention_supp: %u\n",
 			__func__, vreg->name, vreg->min_vol, vreg->max_vol,
 			vreg->load_curr, vreg->is_retention_supp);
-	} else {
-		pr_info("%s: %s is not provided in device tree\n", __func__,
-			vreg_name);
+		} else {
+			pr_info("%s: %s is not provided in device tree\n", __func__,
+				vreg_name);
+		}
 	}
 
 	return ret;
@@ -987,15 +992,16 @@ static int bt_dt_parse_clk_info(struct device *dev,
 	pr_debug("%s\n", __func__);
 
 	*clk_data = NULL;
-	if (of_parse_phandle(np, "clocks", 0)) {
+	{
+		struct device_node *clk_np = of_parse_phandle(np, "clocks", 0);
+
+		if (clk_np) {
+			of_node_put(clk_np);
 		clk = devm_kzalloc(dev, sizeof(*clk), GFP_KERNEL);
 		if (!clk) {
 			ret = -ENOMEM;
 			goto err;
 		}
-
-		/* Allocated 20 bytes size buffer for clock name string */
-		clk->name = devm_kzalloc(dev, 20, GFP_KERNEL);
 
 		/* Parse clock name from node */
 		ret = of_property_read_string_index(np, "clock-names", 0,
@@ -1016,8 +1022,9 @@ static int bt_dt_parse_clk_info(struct device *dev,
 		}
 
 		*clk_data = clk;
-	} else {
-		pr_err("%s: clocks is not provided in device tree\n", __func__);
+		} else {
+			pr_err("%s: clocks is not provided in device tree\n", __func__);
+		}
 	}
 
 err:

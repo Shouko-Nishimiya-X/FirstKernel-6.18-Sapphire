@@ -2872,7 +2872,7 @@ static int _qcedev_debug_init(void)
 	_debug_qcedev = 0;
 	dent = debugfs_create_file(name, 0644, _debug_dent,
 			&_debug_qcedev, &_debug_stats_ops);
-	if (dent == NULL) {
+	if (IS_ERR(dent)) {
 		pr_debug("qcedev debugfs_create_file fail, error %ld\n",
 				PTR_ERR(dent));
 		rc = PTR_ERR(dent);

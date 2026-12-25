@@ -284,7 +284,7 @@ static ssize_t btfmcodec_dev_write(struct file *file,
 	}
 
 	/* Check whether we need a dedicated chunk of memory for this driver */
-	skb = alloc_skb(count* sizeof(size_t), GFP_KERNEL);
+	skb = alloc_skb(count, GFP_KERNEL);
 	if (!skb) {
 		BTFMCODEC_ERR("failed to allocate memory for recevied packet");
 		ret = -ENOMEM;

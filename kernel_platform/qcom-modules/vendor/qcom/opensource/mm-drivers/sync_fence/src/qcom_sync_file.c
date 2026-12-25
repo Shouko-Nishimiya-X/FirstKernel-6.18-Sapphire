@@ -315,7 +315,7 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
 	num_fences = fence_array->num_fences;
 	counter = num_fences;
 
-	user_fds = kzalloc(num_fences * (sizeof(int)), GFP_KERNEL);
+	user_fds = kcalloc(num_fences, sizeof(int), GFP_KERNEL);
 	if (!user_fds) {
 		ret = -ENOMEM;
 		goto end;
