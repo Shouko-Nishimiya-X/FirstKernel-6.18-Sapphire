@@ -33,12 +33,12 @@ qdf_dev_alloc_mem(struct qdf_dev *qdfdev, struct qdf_devm **mrptr,
 {
 	struct qdf_devm *mptr;
 
-	if (!qdfdev)
+	if (!qdfdev || !mrptr)
 		return QDF_STATUS_E_INVAL;
 
 	mptr = devm_kzalloc((struct device *)qdfdev, reqsize, mask);
 
-	if (!mrptr)
+	if (!mptr)
 		return QDF_STATUS_E_NOMEM;
 
 	*mrptr = mptr;

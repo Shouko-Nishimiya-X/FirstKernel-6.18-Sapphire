@@ -1873,6 +1873,8 @@ void cnss_power_misc_params_init(struct cnss_plat_data *plat_priv)
 			if (!ret) {
 				plat_priv->on_chip_pmic_devices_count = cfg_arr_size;
 				plat_priv->on_chip_pmic_board_ids = cfg_arr;
+			} else {
+				kfree(cfg_arr);
 			}
 		} else {
 			cnss_pr_err("Failed to alloc cfg table mem\n");

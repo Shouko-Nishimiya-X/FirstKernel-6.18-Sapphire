@@ -1057,8 +1057,10 @@ static QDF_STATUS qdf_mem_debugfs_init(void)
 
 	qdf_mem_debugfs_root = debugfs_create_dir("mem", qdf_debugfs_root);
 
-	if (!qdf_mem_debugfs_root)
+	if (IS_ERR_OR_NULL(qdf_mem_debugfs_root)) {
+		qdf_mem_debugfs_root = NULL;
 		return QDF_STATUS_E_FAILURE;
+	}
 
 
 	debugfs_create_atomic_t("kmalloc",
