@@ -357,7 +357,13 @@ const char * const migratetype_names[MIGRATE_TYPES] = {
 int min_free_kbytes = 1024;
 int user_min_free_kbytes = -1;
 static int watermark_boost_factor __read_mostly = 15000;
-static int watermark_scale_factor = 10;
+/*
+ * k618: at least 0.3% of memory between the watermarks (about 22 MB with 8 GB). The bengal vendor
+ * script writes 1, which leaves kswapd 3 MB: on sapphire a 600 MB allocation then stalled in direct
+ * reclaim about 340 times, at 30 never. A smaller value is taken as this one, not refused.
+ */
+#define WATERMARK_SCALE_FACTOR_FLOOR	30
+static int watermark_scale_factor = WATERMARK_SCALE_FACTOR_FLOOR;
 int defrag_mode;
 
 /* movable_zone is the "real" zone pages in ZONE_MOVABLE are taken from */
@@ -7155,8 +7161,11 @@ static int watermark_scale_factor_sysctl_handler(const struct ctl_table *table, 
 	if (rc)
 		return rc;
 
-	if (write)
+	if (write) {
+		if (watermark_scale_factor < WATERMARK_SCALE_FACTOR_FLOOR)
+			watermark_scale_factor = WATERMARK_SCALE_FACTOR_FLOOR;
 		setup_per_zone_wmarks();
+	}
 
 	return 0;
 }
