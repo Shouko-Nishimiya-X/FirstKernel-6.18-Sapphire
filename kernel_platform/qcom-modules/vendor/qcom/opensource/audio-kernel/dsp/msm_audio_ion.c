@@ -60,6 +60,27 @@ struct msm_audio_ion_private {
 	struct cdev cdev;
 };
 
+/*
+ * The audio HAL opens /dev/msm_audio_ion once, as soon as the sound card is
+ * reported online, and gives up for good if the node is not there. ueventd
+ * can still be busy with the uevents of the DSP boot at that point, so the
+ * nodes are created at module init, long before the ADSP is up. Until the
+ * matching device probes and adds its cdev, open() fails with -ENXIO.
+ */
+struct msm_audio_ion_node {
+	const char *name;
+	dev_t devt;
+	struct class *class;
+	struct device *dev;
+};
+
+static struct msm_audio_ion_node msm_audio_ion_nodes[] = {
+	{ .name = "msm_audio_ion" },
+#ifndef CONFIG_AUDIO_GPR_DOMAIN_MODEM
+	{ .name = "msm_audio_ion_cma" },
+#endif
+};
+
 struct msm_audio_alloc_data {
 	size_t len;
 	struct dma_buf_map *vmap;
@@ -1129,57 +1150,94 @@ static const struct file_operations msm_audio_ion_fops = {
 	.compat_ioctl = msm_audio_ion_compat_ioctl,
 };
 
+static void msm_audio_ion_destroy_nodes(void)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(msm_audio_ion_nodes); i++) {
+		struct msm_audio_ion_node *node = &msm_audio_ion_nodes[i];
+
+		if (node->dev)
+			device_destroy(node->class, node->devt);
+		if (node->class)
+			class_destroy(node->class);
+		if (node->devt)
+			unregister_chrdev_region(node->devt, MINOR_NUMBER_COUNT);
+		node->dev = NULL;
+		node->class = NULL;
+		node->devt = 0;
+	}
+}
+
+static int msm_audio_ion_create_nodes(void)
+{
+	int i, ret;
+
+	for (i = 0; i < ARRAY_SIZE(msm_audio_ion_nodes); i++) {
+		struct msm_audio_ion_node *node = &msm_audio_ion_nodes[i];
+		struct class *class;
+		struct device *dev;
+
+		ret = alloc_chrdev_region(&node->devt, 0, MINOR_NUMBER_COUNT,
+					  node->name);
+		if (ret < 0) {
+			node->devt = 0;
+			goto err;
+		}
+
+		class = class_create(node->name);
+		if (IS_ERR(class)) {
+			ret = PTR_ERR(class);
+			goto err;
+		}
+		node->class = class;
+
+		dev = device_create(class, NULL, node->devt, NULL, "%s",
+				    node->name);
+		if (IS_ERR(dev)) {
+			ret = PTR_ERR(dev);
+			goto err;
+		}
+		node->dev = dev;
+	}
+	return 0;
+
+err:
+	pr_err("%s: %s failed, ret : %d\n", __func__,
+	       msm_audio_ion_nodes[i].name, ret);
+	msm_audio_ion_destroy_nodes();
+	return ret;
+}
+
 static int msm_audio_ion_reg_chrdev(struct msm_audio_ion_private *ion_data)
 {
-	int ret = 0;
+	int i, ret;
 
-	ret = alloc_chrdev_region(&ion_data->ion_major, 0,
-				MINOR_NUMBER_COUNT, ion_data->driver_name);
-	if (ret < 0) {
-		pr_err("%s alloc_chr_dev_region failed ret : %d\n",
-			__func__, ret);
+	for (i = 0; i < ARRAY_SIZE(msm_audio_ion_nodes); i++) {
+		struct msm_audio_ion_node *node = &msm_audio_ion_nodes[i];
+
+		if (strcmp(node->name, ion_data->driver_name))
+			continue;
+
+		ion_data->ion_major = node->devt;
+		ion_data->ion_class = node->class;
+		ion_data->chardev = node->dev;
+		cdev_init(&ion_data->cdev, &msm_audio_ion_fops);
+		ret = cdev_add(&ion_data->cdev, ion_data->ion_major,
+			       MINOR_NUMBER_COUNT);
+		if (ret)
+			pr_err("%s cdev add failed, ret : %d\n", __func__, ret);
 		return ret;
 	}
-	pr_debug("%s major number %d", __func__, MAJOR(ion_data->ion_major));
-	ion_data->ion_class = class_create(ion_data->driver_name);
-	if (IS_ERR(ion_data->ion_class)) {
-		ret = PTR_ERR(ion_data->ion_class);
-		pr_err("%s class create failed. ret : %d", __func__, ret);
-		goto err_class;
-	}
-	ion_data->chardev = device_create(ion_data->ion_class, NULL,
-				ion_data->ion_major, NULL,
-				ion_data->driver_name);
-	if (IS_ERR(ion_data->chardev)) {
-		ret = PTR_ERR(ion_data->chardev);
-		pr_err("%s device create failed ret : %d\n", __func__, ret);
-		goto err_device;
-	}
-	cdev_init(&ion_data->cdev, &msm_audio_ion_fops);
-	ret = cdev_add(&ion_data->cdev, ion_data->ion_major, 1);
-	if (ret) {
-		pr_err("%s cdev add failed, ret : %d\n", __func__, ret);
-		goto err_cdev;
-	}
-	return ret;
-
-err_cdev:
-	device_destroy(ion_data->ion_class, ion_data->ion_major);
-err_device:
-	class_destroy(ion_data->ion_class);
-err_class:
-	unregister_chrdev_region(0, MINOR_NUMBER_COUNT);
-	return ret;
+	return -ENODEV;
 }
 
 static int msm_audio_ion_unreg_chrdev(struct msm_audio_ion_private *ion_data)
 {
 	cdev_del(&ion_data->cdev);
-	device_destroy(ion_data->ion_class, ion_data->ion_major);
-	class_destroy(ion_data->ion_class);
-	unregister_chrdev_region(0, MINOR_NUMBER_COUNT);
 	return 0;
 }
+
 static int msm_audio_ion_probe(struct platform_device *pdev)
 {
 	int rc = 0;
@@ -1350,13 +1408,23 @@ static struct platform_driver msm_audio_ion_driver = {
 
 int __init msm_audio_ion_init(void)
 {
+	int ret;
+
 	pr_debug("%s: msm_audio_ion_init called \n",__func__);
-	return platform_driver_register(&msm_audio_ion_driver);
+	ret = msm_audio_ion_create_nodes();
+	if (ret)
+		return ret;
+
+	ret = platform_driver_register(&msm_audio_ion_driver);
+	if (ret)
+		msm_audio_ion_destroy_nodes();
+	return ret;
 }
 
 void msm_audio_ion_exit(void)
 {
 	platform_driver_unregister(&msm_audio_ion_driver);
+	msm_audio_ion_destroy_nodes();
 }
 
 module_init(msm_audio_ion_init);
