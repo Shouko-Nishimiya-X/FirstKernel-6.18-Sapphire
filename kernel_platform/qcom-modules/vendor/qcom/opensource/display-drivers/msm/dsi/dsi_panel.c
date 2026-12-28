@@ -77,6 +77,59 @@ MODULE_PARM_DESC(k618_bl_level, "brightness to set when the panel comes up (0: l
 
 #define DSI_PANEL_DEFAULT_LABEL  "Default dsi panel"
 
+/*
+ * /sys/android_lcd, as in the 5.15 dsi_panel.c of sapphire: the panel's name and the white point
+ * the bootloader read (msm_drm.dsi_display_wp=). The FPC fingerprint HAL sends lc_wp_info to its
+ * trusted app and cannot start without it.
+ */
+static char k618_lcd_name[128] = DSI_PANEL_DEFAULT_LABEL;
+static char dsi_display_wp[128];
+module_param_string(dsi_display_wp, dsi_display_wp, sizeof(dsi_display_wp), 0444);
+
+static ssize_t lcd_name_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%s\n", k618_lcd_name);
+}
+
+static ssize_t lc_wp_info_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%s\n", dsi_display_wp);
+}
+
+static struct kobj_attribute k618_lcd_name_attr = __ATTR_RO(lcd_name);
+static struct kobj_attribute k618_lc_wp_info_attr = __ATTR_RO(lc_wp_info);
+
+static struct attribute *k618_lcd_attrs[] = {
+	&k618_lcd_name_attr.attr,
+	&k618_lc_wp_info_attr.attr,
+	NULL,
+};
+
+static const struct attribute_group k618_lcd_group = {
+	.attrs = k618_lcd_attrs,
+};
+
+/* a deferred probe and a second panel come here again: the first panel's node stays */
+static void k618_android_lcd_init(const char *name)
+{
+	static DEFINE_MUTEX(lock);
+	static struct kobject *kobj;
+
+	mutex_lock(&lock);
+	if (kobj)
+		goto out;
+	strscpy(k618_lcd_name, name, sizeof(k618_lcd_name));
+	kobj = kobject_create_and_add("android_lcd", NULL);
+	if (kobj && sysfs_create_group(kobj, &k618_lcd_group)) {
+		kobject_put(kobj);
+		kobj = NULL;
+	}
+	if (!kobj)
+		DSI_ERR("/sys/android_lcd not created\n");
+out:
+	mutex_unlock(&lock);
+}
+
 #define DEFAULT_PANEL_JITTER_NUMERATOR		2
 #define DEFAULT_PANEL_JITTER_DENOMINATOR	1
 #define DEFAULT_PANEL_JITTER_ARRAY_SIZE		2
@@ -5904,6 +5957,7 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 				"qcom,mdss-dsi-panel-name", NULL);
 	if (!panel->name)
 		panel->name = DSI_PANEL_DEFAULT_LABEL;
+	k618_android_lcd_init(panel->name);
 
 #if defined(CONFIG_PXLW_IRIS)
 	iris_query_capability(panel);
@@ -6801,6 +6855,7 @@ int dsi_panel_set_lp1(struct dsi_panel *panel)
 	if (rc)
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_LP1 cmd, rc=%d\n",
 		       panel->name, rc);
+	k618_mi_disp_post_lp(panel, rc);	/* k618: the doze level the HAL asked for */
 #ifdef OPLUS_FEATURE_DISPLAY
 	__oplus_set_power_status(OPLUS_DISPLAY_POWER_DOZE);
 #endif /* OPLUS_FEATURE_DISPLAY */
@@ -6826,6 +6881,7 @@ int dsi_panel_set_lp2(struct dsi_panel *panel)
 	if (rc)
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_LP2 cmd, rc=%d\n",
 		       panel->name, rc);
+	k618_mi_disp_post_lp(panel, rc);	/* k618: the doze level the HAL asked for */
 #ifdef OPLUS_FEATURE_DISPLAY
 	__oplus_set_power_status(OPLUS_DISPLAY_POWER_DOZE_SUSPEND);
 #endif /* OPLUS_FEATURE_DISPLAY */
@@ -6859,10 +6915,12 @@ int dsi_panel_set_nolp(struct dsi_panel *panel)
 	     panel->power_mode == SDE_MODE_DPMS_LP2))
 		dsi_pwr_panel_regulator_mode_set(&panel->power_info,
 			"ibb", REGULATOR_MODE_NORMAL);
+	k618_mi_disp_pre_nolp(panel);
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_NOLP);
 	if (rc)
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_NOLP cmd, rc=%d\n",
 		       panel->name, rc);
+	k618_mi_disp_post_nolp(panel, rc);
 #ifdef OPLUS_FEATURE_DISPLAY
 	oplus_panel_set_aod_off_te_timestamp(panel);
 	__oplus_set_power_status(OPLUS_DISPLAY_POWER_ON);
@@ -7478,6 +7536,7 @@ int dsi_panel_switch(struct dsi_panel *panel)
 #endif
 #endif
 
+	k618_mi_disp_timing_switch(panel);
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_TIMING_SWITCH);
 	if (rc)
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_TIMING_SWITCH cmds, rc=%d\n",
@@ -7511,6 +7570,7 @@ int dsi_panel_post_switch(struct dsi_panel *panel)
 
 	mutex_lock(&panel->panel_lock);
 
+	k618_mi_disp_post_switch(panel);
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_POST_TIMING_SWITCH);
 	if (rc)
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_POST_TIMING_SWITCH cmds, rc=%d\n",
@@ -7796,6 +7856,7 @@ int dsi_panel_disable(struct dsi_panel *panel)
 	oplus_global_hbm_flags = 0;
 #endif /* OPLUS_FEATURE_DISPLAY */
 	panel->power_mode = SDE_MODE_DPMS_OFF;
+	k618_mi_disp_panel_off(panel);	/* k618: HBM, doze and fingerprint state end here */
 
 	mutex_unlock(&panel->panel_lock);
 	return rc;

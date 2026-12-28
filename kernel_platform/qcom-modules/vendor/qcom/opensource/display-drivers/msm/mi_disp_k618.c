@@ -2219,6 +2219,13 @@ void k618_mi_disp_panel_off(struct dsi_panel *panel)
 	if (g_mi) {
 		g_mi->feature_val[k618_panel_id(panel)][DISP_FEATURE_HBM] = 0;
 		g_mi->feature_val[k618_panel_id(panel)][DISP_FEATURE_PEAK_HDR_MODE] = 0;
+		/*
+		 * A fingerprint session does not survive the panel going off. If the HAL died in
+		 * the middle of one, a stale value would keep holding back the doze level (and on
+		 * M2 the brightness) after the next wake-up.
+		 */
+		g_mi->feature_val[k618_panel_id(panel)][DISP_FEATURE_HBM_FOD] = 0;
+		g_mi->feature_val[k618_panel_id(panel)][DISP_FEATURE_LOCAL_HBM] = 0;
 	}
 }
 
@@ -4099,10 +4106,17 @@ static int k618_mi_disp_init_locked(void)
 	mi->class->devnode = k618_devnode;
 	mi->class->get_ownership = k618_ownership;
 
+	/*
+	 * Publish the device before any node of it exists: user space and the sysfs show
+	 * functions reach g_mi as soon as device_create() returns.
+	 */
+	g_mi = mi;
+
 	/* the node the composer opens: /dev/mi_display/disp_feature, /sys .../disp_feature */
 	mi->pdev = device_create(mi->class, NULL, mi->dev_id, NULL, "disp_feature");
 	if (IS_ERR(mi->pdev)) {
 		rc = PTR_ERR(mi->pdev);
+		g_mi = NULL;
 		goto err_class;
 	}
 	/* create disp-DSI-0 straight away so the composer's early panel_info read succeeds;
@@ -4115,7 +4129,6 @@ static int k618_mi_disp_init_locked(void)
 		mi->ddev[MI_DISP_PRIMARY] = NULL;
 
 	k618_hw_init();	/* stock mi_disp_feature_init() -> hwconf_init() */
-	g_mi = mi;
 	pr_info("mi_display ready: /dev/mi_display/disp_feature, version %#06x\n",
 		MI_DISP_FEATURE_VERSION);
 	return 0;
@@ -4153,7 +4166,6 @@ void k618_mi_disp_exit(void)
 		mutex_unlock(&k618_init_lock);
 		return;
 	}
-	g_mi = NULL;
 	k618_hw_exit();
 	for (id = 0; id < MI_DISP_MAX; id++) {
 		cancel_delayed_work_sync(&mi->dimming_work[id]);
@@ -4164,6 +4176,8 @@ void k618_mi_disp_exit(void)
 	class_destroy(mi->class);
 	cdev_del(&mi->cdev);
 	unregister_chrdev_region(mi->dev_id, 1);
+	/* last: the dimming work cancelled above still reads g_mi */
+	g_mi = NULL;
 	kfree(mi);
 	mutex_unlock(&k618_init_lock);
 }
