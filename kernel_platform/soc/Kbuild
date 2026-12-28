@@ -816,9 +816,8 @@ obj-m += soc_sleep_stats.o
 soc_sleep_stats-y := drivers/soc/qcom/soc_sleep_stats.o
 CFLAGS_drivers/soc/qcom/soc_sleep_stats.o += -I$(M)/drivers/soc/qcom $(SOC_COMMON_INC)
 
-obj-m += rpm_master_stat.o
-rpm_master_stat-y := drivers/soc/qcom/rpm_master_stat.o
-CFLAGS_drivers/soc/qcom/rpm_master_stat.o += -I$(M)/drivers/soc/qcom -I$(M)/include
+# rpm_master_stat is not built: reading its debugfs file resets sapphire (seen on hardware, no
+# oops: the CPU's access to the RPM message RAM), and nothing depends on it.
 
 obj-m += serial_num.o
 serial_num-y := drivers/soc/qcom/serial_num.o
