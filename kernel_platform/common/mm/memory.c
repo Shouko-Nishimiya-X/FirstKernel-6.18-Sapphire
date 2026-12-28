@@ -7042,22 +7042,18 @@ static int __access_remote_vm(struct mm_struct *mm, unsigned long addr,
 
 	/* ignore errors, just check how much was successfully transferred */
 	while (len) {
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+		struct vm_area_struct *sus_vma = vma_lookup(mm, addr);
+
+		if (sus_vma && sus_vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(sus_vma->vm_file)))
+			break;
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 		int bytes, offset;
 		void *maddr;
 		struct folio *folio;
 		struct vm_area_struct *vma = NULL;
-#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-		struct page *page = NULL;
-
-		if (vma && vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-			break;
-
-		page = ptshare_get_user_page_vma_remote(mm, addr,
-							     gup_flags, &vma);
-#else
 		struct page *page = ptshare_get_user_page_vma_remote(mm, addr,
 							     gup_flags, &vma);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 
 		if (IS_ERR(page)) {
 			/* We might need to expand the stack to access it */

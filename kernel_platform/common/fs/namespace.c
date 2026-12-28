@@ -42,6 +42,11 @@
 #include "internal.h"
 #include <trace/hooks/blk.h>
 
+#ifdef CONFIG_KSU_SUSFS
+int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);
+u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
+struct vfsmount *susfs_get_non_sus_vfsmnt_from_vfsmnt(struct vfsmount *vfsmnt);
+#endif // #ifdef CONFIG_KSU_SUSFS
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 extern bool susfs_is_current_ksu_domain(void);
 extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;
@@ -324,16 +329,6 @@ int mnt_get_count(struct mount *mnt)
 }
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-/*
- * k618: SUSFS's two copies of alloc_vfsmnt(), redone from 6.18's alloc_vfsmnt(): mount IDs come
- * from the mnt_id_xa XArray (6.12: an IDA) and mnt_id_ctr is a plain u64 under its lock, a mount
- * without a name gets "none" (6.18 reads mnt_devname without a NULL check), mnt_slave_list and
- * mnt_slave are hlists and mnt_umounting is gone. What SUSFS does differently is kept: a mount a
- * KernelSU process unshares carries the original's ID (it is not in the XArray, and
- * mnt_free_id() leaves it alone), one a KernelSU process mounts or clones gets an ID from
- * DEFAULT_KSU_MNT_ID up, and neither takes a number from mnt_id_ctr.
- */
-
 /* A copy of alloc_vfsmnt() but allocates the fake mnt_id for mounts
  * that are unshared by ksu process
  */
@@ -344,7 +339,7 @@ static struct mount *susfs_alloc_unshare_ksu_vfsmnt(const char *name, int old_mn
 	if (mnt) {
 		mnt->mnt_id = old_mnt_id;
 		// - Do not inc the original mnt_id_ctr, instead, we do
-		//   "mnt_id_ctr + atomic64_inc_return(&sus_mnt_id_ctr);"
+		//   "READ_ONCE(mnt_id_ctr) + atomic64_inc_return(&sus_mnt_id_ctr);"
 		// - It will not do any harm for now even if the next few legit mounts
 		//   collide with the same mnt_id_unique as the previous sus mounts.
 		mnt->mnt_id_unique = READ_ONCE(mnt_id_ctr) + atomic64_inc_return(&sus_mnt_id_ctr);
@@ -404,14 +399,10 @@ static struct mount *susfs_alloc_non_unshare_ksu_vfsmnt(const char *name)
 		xa_lock(&mnt_id_xa);
 		res = __xa_alloc(&mnt_id_xa, &mnt->mnt_id, mnt,
 				 XA_LIMIT(DEFAULT_KSU_MNT_ID, INT_MAX), GFP_KERNEL);
-		// - Do not inc the original mnt_id_ctr, instead, we do
-		//   "mnt_id_ctr + atomic64_inc_return(&sus_mnt_id_ctr);"
-		// - It will not do any harm for now even if the next few legit mounts
-		//   collide with the same mnt_id_unique as the previous sus mounts.
 		if (!res)
 			mnt->mnt_id_unique = mnt_id_ctr + atomic64_inc_return(&sus_mnt_id_ctr);
 		xa_unlock(&mnt_id_xa);
-		if (res)
+		if (res < 0)
 			goto out_free_cache;
 
 		if (name)
@@ -1464,9 +1455,9 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
 		//   mounted by ksu process
 		if (susfs_is_current_ksu_domain()) {
 			// - If it is unsharing, we re-use the old->mnt_id assign it for mnt->mnt_id directly
-			//   without going thru ida, but we need to set a bit VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT
+			//   without going thru xarray, but we need to set a bit VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT
 			//   on mnt->mnt.mnt_flags below, otherwise we find no other ways to identify if this
-			//   mnt->mnt_id is assigned without ida when it is being freed in mnt_free_id().
+			//   mnt->mnt_id is assigned without xarray when it is being freed in mnt_free_id().
 			if (flag & CL_COPY_MNT_NS) {
 				mnt = susfs_alloc_unshare_ksu_vfsmnt(old->mnt_devname, old->mnt_id);
 				is_mnt_ksu_unshared = true;
@@ -1496,22 +1487,17 @@ bypass_orig_flow:
 	mnt->mnt.mnt_flags = READ_ONCE(old->mnt.mnt_flags) &
 			     ~MNT_INTERNAL_FLAGS;
 	mnt->mnt_t_flags = old->mnt_t_flags & T_UNBINDABLE;
-#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-	/*
-	 * k618: the flag means "this mount's ID was not allocated", so a clone carries it only when
-	 * it is itself a KernelSU unshare copy. 6.12 let every clone of such a mount inherit it
-	 * (MNT_INTERNAL_FLAGS does not cover it): the clone's own ID was then never freed, and
-	 * here its XArray slot would keep pointing at the freed mount.
-	 */
-	mnt->mnt.mnt_flags &= ~VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
-	if (unlikely(is_mnt_ksu_unshared))
-		mnt->mnt.mnt_flags |= VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 
 	if (flag & (CL_SLAVE | CL_PRIVATE))
 		mnt->mnt_group_id = 0; /* not a peer of original */
 	else
 		mnt->mnt_group_id = old->mnt_group_id;
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	mnt->mnt.mnt_flags &= ~VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
+	if (unlikely(is_mnt_ksu_unshared))
+		mnt->mnt.mnt_flags |= VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 
 	if ((flag & CL_MAKE_SHARED) && !mnt->mnt_group_id) {
 		err = mnt_alloc_group_id(mnt);
@@ -6714,11 +6700,6 @@ fs_initcall(init_fs_namespace_sysctls);
 #endif /* CONFIG_SYSCTL */
 
 #ifdef CONFIG_KSU_SUSFS
-/* k618: prototypes for 6.18's -Wmissing-prototypes; the users declare them extern */
-int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);
-u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
-struct vfsmount *susfs_get_non_sus_vfsmnt_from_vfsmnt(struct vfsmount *vfsmnt);
-
 /* - To retrieve the non sus mnt_id from mount */
 int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt) {
 	struct mount *mnt = orig_mnt;

@@ -251,14 +251,10 @@ int vfs_getattr_nosec(const struct path *path, struct kstat *stat,
 		generic_fillattr(idmap, request_mask, inode, stat);
 	}
 #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-	if (stat->result_mask & STATX_SUS_KSTAT) {
+	if (stat->result_mask & STATX_SUS_KSTAT)
 		susfs_sus_kstat_spoof_generic_fillattr(inode, stat, STATX_SUS_KSTAT);
-		return 0;
-	}
-	if (stat->result_mask & STATX_SUS_KSTAT_FUSE) {
+	else if (stat->result_mask & STATX_SUS_KSTAT_FUSE)
 		susfs_sus_kstat_spoof_generic_fillattr(inode, stat, STATX_SUS_KSTAT_FUSE);
-		return 0;
-	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 
 	/*
@@ -318,20 +314,17 @@ EXPORT_SYMBOL_NS(vfs_getattr, "ANDROID_GKI_VFS_internal_I_am_really_a_filesystem
  */
 int vfs_fstat(int fd, struct kstat *stat)
 {
-#ifdef CONFIG_KSU_SUSFS
 	int error;
-#endif // #ifdef CONFIG_KSU_SUSFS
+
 	CLASS(fd_raw, f)(fd);
 	if (fd_empty(f))
 		return -EBADF;
-#ifdef CONFIG_KSU_SUSFS
 	error = vfs_getattr(&fd_file(f)->f_path, stat, STATX_BASIC_STATS, 0);
+#ifdef CONFIG_KSU_SUSFS
 	if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
 		ksu_handle_vfs_fstat(fd, &stat->size);
-	return error;
-#else
-	return vfs_getattr(&fd_file(f)->f_path, stat, STATX_BASIC_STATS, 0);
 #endif // #ifdef CONFIG_KSU_SUSFS
+	return error;
 }
 
 static int statx_lookup_flags(int flags)

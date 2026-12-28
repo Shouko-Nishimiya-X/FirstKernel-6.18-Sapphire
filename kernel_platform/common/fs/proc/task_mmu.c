@@ -27,14 +27,14 @@
 #include <linux/buildid.h>
 #include <linux/ptshare.h>
 #include <trace/hooks/mm.h>
-#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
-#include <linux/susfs_def.h>
-#endif // #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
 
 #include <asm/elf.h>
 #include <asm/tlb.h>
 #include <asm/tlbflush.h>
 #include "internal.h"
+#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
+#include <linux/susfs_def.h>
+#endif // #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
 
 #define SENTINEL_VMA_END	-1
 #define SENTINEL_VMA_GATE	-2
@@ -560,17 +560,15 @@ show_map_vma(struct seq_file *m, struct vm_area_struct *vma)
 		if (SUSFS_IS_INODE_OPEN_REDIRECT(inode)) {
 			char *spoofed_redirected_name = NULL;
 			int srcu_idx = srcu_read_lock(&susfs_srcu_open_redirect);
-			int ret = susfs_open_redirect_spoof_show_map_vma_srcu((struct inode*)inode, &ino, &dev, &spoofed_redirected_name);
+			int ret = susfs_open_redirect_spoof_show_map_vma_srcu((struct inode *)inode, &ino, &dev, &spoofed_redirected_name);
 			if (!ret) {
 				pgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;
 				start = vma->vm_start;
 				end = VMA_PAD_START(vma);
-				/* k618: as 6.18's show_map_vma() prints a line (no page-size-compat steps here) */
 				show_vma_header_prefix(m, start, end, flags, pgoff, dev, ino);
-				if (spoofed_redirected_name) {
-					seq_pad(m, ' ');
+				seq_pad(m, ' ');
+				if (spoofed_redirected_name)
 					seq_puts(m, spoofed_redirected_name);
-				}
 				seq_putc(m, '\n');
 				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
 				return;
@@ -1680,6 +1678,7 @@ static int show_smaps_rollup(struct seq_file *m, void *v)
 		if (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
 			goto bypass_orig_flow;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
+
 		if (vma->vm_start < last_vma_end) {
 			/*
 			 * After retaking the lock, already reported VMA grew
