@@ -4356,7 +4356,11 @@ static struct scsi_driver sd_template = {
 	.gendrv = {
 		.name		= "sd",
 		.probe		= sd_probe,
-		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
+		/*
+		 * In LUN order: Android labels the UFS LUNs by name (sda, sde...)
+		 * and the boot HAL cannot open one that got another's letter.
+		 */
+		.probe_type	= PROBE_FORCE_SYNCHRONOUS,
 		.remove		= sd_remove,
 		.shutdown	= sd_shutdown,
 		.pm		= &sd_pm_ops,
