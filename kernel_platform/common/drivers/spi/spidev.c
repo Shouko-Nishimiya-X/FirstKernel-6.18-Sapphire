@@ -87,6 +87,19 @@ static unsigned bufsiz = 4096;
 module_param(bufsiz, uint, S_IRUGO);
 MODULE_PARM_DESC(bufsiz, "data bytes in biggest supported SPI message");
 
+/*
+ * The sapphire IR blaster hangs off this node: the consumer IR HAL renders the
+ * carrier into a bit stream and sends the whole code with a single write(). It
+ * assumes 960 kHz, and a normal remote code takes well over bufsiz bytes.
+ */
+#define SPIDEV_IR_SPEED_HZ	960000
+#define SPIDEV_IR_MAX_WRITE	SZ_256K
+
+static bool spidev_is_ir(struct spi_device *spi)
+{
+	return !strcmp(spi->modalias, "ir-spi");
+}
+
 /*-------------------------------------------------------------------------*/
 
 static ssize_t
@@ -102,12 +115,13 @@ spidev_sync_unlocked(struct spi_device *spi, struct spi_message *message)
 }
 
 static inline ssize_t
-spidev_sync_write(struct spidev_data *spidev, size_t len)
+spidev_sync_write(struct spidev_data *spidev, const u8 *buf, size_t len)
 {
 	struct spi_transfer	t = {
-			.tx_buf		= spidev->tx_buffer,
+			.tx_buf		= buf,
 			.len		= len,
-			.speed_hz	= spidev->speed_hz,
+			.speed_hz	= spidev_is_ir(spidev->spi) ?
+					  SPIDEV_IR_SPEED_HZ : spidev->speed_hz,
 		};
 	struct spi_message	m;
 
@@ -178,10 +192,7 @@ spidev_write(struct file *filp, const char __user *buf,
 	struct spidev_data	*spidev;
 	ssize_t			status = -ESHUTDOWN;
 	unsigned long		missing;
-
-	/* chipselect only toggles at start or end of operation */
-	if (count > bufsiz)
-		return -EMSGSIZE;
+	u8			*tx_buf, *big_buf = NULL;
 
 	spidev = filp->private_data;
 
@@ -190,11 +201,29 @@ spidev_write(struct file *filp, const char __user *buf,
 	if (spidev->spi == NULL)
 		goto err_spi_removed;
 
-	missing = copy_from_user(spidev->tx_buffer, buf, count);
+	/* chipselect only toggles at start or end of operation */
+	tx_buf = spidev->tx_buffer;
+	if (count > bufsiz) {
+		if (!spidev_is_ir(spidev->spi) || count > SPIDEV_IR_MAX_WRITE) {
+			status = -EMSGSIZE;
+			goto err_spi_removed;
+		}
+
+		big_buf = kmalloc(count, GFP_KERNEL | __GFP_NOWARN);
+		if (!big_buf) {
+			status = -ENOMEM;
+			goto err_spi_removed;
+		}
+		tx_buf = big_buf;
+	}
+
+	missing = copy_from_user(tx_buf, buf, count);
 	if (missing == 0)
-		status = spidev_sync_write(spidev, count);
+		status = spidev_sync_write(spidev, tx_buf, count);
 	else
 		status = -EFAULT;
+
+	kfree(big_buf);
 
 err_spi_removed:
 	mutex_unlock(&spidev->spi_lock);
