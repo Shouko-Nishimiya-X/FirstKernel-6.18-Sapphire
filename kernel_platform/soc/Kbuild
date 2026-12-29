@@ -819,6 +819,12 @@ CFLAGS_drivers/soc/qcom/soc_sleep_stats.o += -I$(M)/drivers/soc/qcom $(SOC_COMMO
 # rpm_master_stat is not built: reading its debugfs file resets sapphire (seen on hardware, no
 # oops: the CPU's access to the RPM message RAM), and nothing depends on it.
 
+# USB headset audio through the ADSP: the audio HAL of the phone plays through it
+obj-m += snd-usb-audio-qmi.o
+snd-usb-audio-qmi-y := sound/usb/usb_audio_qmi_svc.o sound/usb/usb_audio_qmi_v01.o
+CFLAGS_sound/usb/usb_audio_qmi_svc.o += -I$(M)/sound/usb -I$(srctree)/sound/usb -I$(M)/include $(SOC_COMMON_INC)
+CFLAGS_sound/usb/usb_audio_qmi_v01.o += -I$(M)/sound/usb -I$(M)/include $(SOC_COMMON_INC)
+
 obj-m += serial_num.o
 serial_num-y := drivers/soc/qcom/serial_num.o
 CFLAGS_drivers/soc/qcom/serial_num.o += -I$(M)/drivers/soc/qcom
