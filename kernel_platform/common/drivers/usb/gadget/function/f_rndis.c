@@ -1008,7 +1008,65 @@ static struct usb_function *rndis_alloc(struct usb_function_instance *fi)
 	return &rndis->port.func;
 }
 
-DECLARE_USB_FUNCTION_INIT(rndis, rndis_alloc_inst, rndis_alloc);
+DECLARE_USB_FUNCTION(rndis, rndis_alloc_inst, rndis_alloc);
+
+/*
+ * The vendor init scripts of sapphire ask for "gsi.rndis", Qualcomm's RNDIS
+ * through the IPA hardware. Offer that name with this software RNDIS, and the
+ * descriptors that the Qualcomm function shows to the host. "gsi.rmnet" and
+ * "gsi.dpl" are refused.
+ */
+static int rndis_gsi_set_inst_name(struct usb_function_instance *fi,
+				   const char *name)
+{
+	return strcmp(name, "rndis") ? -EOPNOTSUPP : 0;
+}
+
+static struct usb_function_instance *rndis_gsi_alloc_inst(void)
+{
+	static const char ifname[] = "rndis%d";
+	struct usb_function_instance *fi = rndis_alloc_inst();
+	struct f_rndis_opts *opts;
+
+	if (IS_ERR(fi))
+		return fi;
+
+	opts = container_of(fi, struct f_rndis_opts, func_inst);
+	opts->class = USB_CLASS_WIRELESS_CONTROLLER;
+	opts->subclass = 0x01;
+	opts->protocol = 0x03;
+	memcpy(opts->rndis_ext_compat_id, "RNDIS\0\0\0" "5162001\0", 16);
+	gether_set_ifname(opts->net, ifname, strlen(ifname));
+	fi->set_inst_name = rndis_gsi_set_inst_name;
+
+	return fi;
+}
+
+DECLARE_USB_FUNCTION(gsi, rndis_gsi_alloc_inst, rndis_alloc);
+
+static int __init rndis_mod_init(void)
+{
+	int ret;
+
+	ret = usb_function_register(&rndisusb_func);
+	if (ret)
+		return ret;
+
+	ret = usb_function_register(&gsiusb_func);
+	if (ret)
+		usb_function_unregister(&rndisusb_func);
+
+	return ret;
+}
+module_init(rndis_mod_init);
+
+static void __exit rndis_mod_exit(void)
+{
+	usb_function_unregister(&gsiusb_func);
+	usb_function_unregister(&rndisusb_func);
+}
+module_exit(rndis_mod_exit);
+
 MODULE_DESCRIPTION("RNDIS link function driver");
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("David Brownell");
