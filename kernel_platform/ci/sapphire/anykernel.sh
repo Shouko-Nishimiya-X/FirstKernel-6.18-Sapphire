@@ -40,6 +40,41 @@ ui_print "- Running pre-flight checks (slot $SLOT)..."
 if [ ! -f "$AKHOME/Image" ] && [ -f "$AKHOME/boot-files/Image" ]; then
   mv -f "$AKHOME/boot-files/Image" "$AKHOME/Image"
 fi
+
+# All-in-one zip: kernels/<root>/Image, one of them picked with the volume keys. The modules are
+# shared; a root that needs its own ships them next to its Image. No key: nothing is flashed.
+pick_kernel() {
+  local names count i end left ev n
+  names=$(ls "$AKHOME/kernels")
+  count=$(echo "$names" | wc -l)
+  command -v getevent >/dev/null 2>&1 || abort "No getevent here to read the volume keys: use the zip of a single root. Nothing was changed."
+  ui_print " " "- Choose the root of this kernel:" "    Volume -  next" "    Volume +  install" " "
+  i=1
+  end=$(($(date +%s) + 90))
+  ui_print "  > $(echo "$names" | sed -n 1p)"
+  while left=$((end - $(date +%s))); [ "$left" -gt 0 ]; do
+    ev=$(timeout "$left" getevent -lqc 1 2>/dev/null)
+    case "$ev" in
+      *KEY_VOLUMEDOWN*DOWN*)
+        i=$((i % count + 1))
+        end=$(($(date +%s) + 90))
+        ui_print "  > $(echo "$names" | sed -n ${i}p)" ;;
+      *KEY_VOLUMEUP*DOWN*)
+        PICKED=$(echo "$names" | sed -n ${i}p)
+        return 0 ;;
+      "") sleep 1 ;;
+    esac
+  done
+  abort "No root chosen. Nothing was changed."
+}
+if [ ! -f "$AKHOME/Image" ] && [ -d "$AKHOME/kernels" ]; then
+  PICKED=""
+  pick_kernel
+  [ -f "$AKHOME/kernels/$PICKED/Image" ] || abort "Missing kernel Image for $PICKED! Nothing was changed."
+  ui_print " " "- Installing: $PICKED"
+  mv -f "$AKHOME/kernels/$PICKED"/* "$AKHOME/" || abort "Cannot prepare $PICKED! Nothing was changed."
+  rm -rf "$AKHOME/kernels"
+fi
 [ -f "$AKHOME/Image" ] || abort "Missing kernel Image in AnyKernel3 package!"
 [ -f "$AKHOME/stage1_modules.tar.gz" ] || abort "Missing stage1_modules.tar.gz!"
 VDLKM_IMG="$AKHOME/vendor_dlkm.img"

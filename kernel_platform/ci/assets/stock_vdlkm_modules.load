@@ -22,7 +22,6 @@ qti_battery_debug.ko
 charger-ulog-glink.ko
 altmode-glink.ko
 soc_sleep_stats.ko
-rpm_master_stat.ko
 cdsprm.ko
 eud.ko
 microdump_collector.ko

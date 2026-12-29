@@ -4,7 +4,7 @@ set -euo pipefail
 # Expected environment inputs (overridable):
 #   WS_ROOT          Root containing common/, soc/, qcom-modules/, vendor/, BakaSU/, ci/
 #   CI_ROOT          Path to ci/ (scripts/, assets/, ak3_template/, docs/)
-#   VARIANT          "bakasu" (default), "ksunext" or "noksu"
+#   VARIANT          "bakasu" (default), "kowsu", "ksunext", "sukisu", "ksu" or "noksu"
 #   LTO_MODE         "full" (default), "thin", or "none"
 #   LOCALVERSION     e.g. "-tapas-v1.0"
 #   CLANG_BIN        Path to clang-r584948c/bin
@@ -28,6 +28,8 @@ VARIANT="${VARIANT:-bakasu}"
 LTO_MODE="${LTO_MODE:-full}"
 LOCALVERSION="${LOCALVERSION:--android17-8-gauto}"
 STAGE="${STAGE:-all}"
+# Kernel version from the Makefile (ACK updates change it); both stages check it
+KV="$(awk '/^VERSION =/{v=$3} /^PATCHLEVEL =/{p=$3} /^SUBLEVEL =/{s=$3} END{print v"."p"."s}' "$COMMON/Makefile")"
 if [ "$LOCALVERSION" = "-android17-8-gauto" ] || [ "$LOCALVERSION" = "-android17-8" ]; then
   GSHA="$(git -C "$WS_ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo '000000000000')"
   LOCALVERSION="-android17-8-g${GSHA}"
@@ -106,10 +108,13 @@ mkdir -p "$PAYLOAD" "$TPMODS" "$LOGDIR"
 
 case "$VARIANT" in
   bakasu) VAR_LABEL="BakaSU-SUSFS" ;;
+  kowsu)  VAR_LABEL="KowSU" ;;
+  sukisu) VAR_LABEL="SukiSU-Ultra" ;;
   ksunext) VAR_LABEL="KernelSU-Next" ;;
+  ksu)    VAR_LABEL="KernelSU" ;;
   noksu)  VAR_LABEL="NoKSU" ;;
   *)
-    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|ksunext|noksu)" >&2
+    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|kowsu|ksunext|sukisu|ksu|noksu)" >&2
     exit 1
     ;;
 esac
@@ -124,8 +129,6 @@ case "$LTO_MODE" in
     ;;
 esac
 
-# Kernel version from the Makefile (ACK updates change it); every STAGE needs it (modules checks kernel.release)
-KV="$(awk '/^VERSION =/{v=$3} /^PATCHLEVEL =/{p=$3} /^SUBLEVEL =/{s=$3} END{print v"."p"."s}' "$COMMON/Makefile")"
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "gki" ]; then
 echo "=== Phase 1: Configure GKI ${KV} (VARIANT=$VARIANT, LTO=$LTO_MODE, LOCALVERSION=$LOCALVERSION) ==="
 cp -f "$ASSETS/gki_618.config" "$OUT/.config"
@@ -150,6 +153,7 @@ cp -f "$ASSETS/gki_618.config" "$OUT/.config"
   --set-str DEFAULT_NET_SCH "fq" \
   --enable MEMCG \
   --enable MEMCG_V1 \
+  --enable TMPFS_POSIX_ACL \
   --enable LRU_GEN \
   --enable LRU_GEN_ENABLED \
   --enable SM6225_MM_CUSHION \
@@ -171,7 +175,14 @@ cp -f "$ASSETS/gki_618.config" "$OUT/.config"
   --enable NETFILTER_XT_TARGET_HL
 
 case "$VARIANT" in
-  bakasu)
+  kowsu|ksunext|ksu)
+    # these hook syscalls themselves: no SUSFS, no manual hooks
+    "$COMMON/scripts/config" --file "$OUT/.config" \
+      --enable KSU \
+      --disable KSU_DEBUG \
+      --disable KSU_SUSFS
+    ;;
+  bakasu|sukisu)
     "$COMMON/scripts/config" --file "$OUT/.config" \
       --enable KSU \
       --disable KSU_TRACEPOINT_HOOK \
@@ -182,24 +193,13 @@ case "$VARIANT" in
       --enable KSU_SUSFS_SUS_KSTAT \
       --enable KSU_SUSFS_SPOOF_UNAME \
       --enable KSU_SUSFS_ENABLE_LOG \
-      --enable KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+      --disable KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
       --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
       --enable KSU_SUSFS_OPEN_REDIRECT \
       --enable KSU_SUSFS_SUS_MAP \
-      --disable KSU_SUSFS_PRIORITY_UID_FILTER \
+      --enable KSU_SUSFS_PRIORITY_UID_FILTER \
       --enable KSU_MULTI_MANAGER_SUPPORT
-    VAR_LABEL="BakaSU-SUSFS"
-    ;;
-  ksunext)
-    # KernelSU-Next (dev): only KSU (needs KPROBES + EXT4_FS, both =y in gki_618.config).
-    # No KSU_SUSFS_* / *_HOOK / MULTI_MANAGER options exist any more: syscall hooks are
-    # patched at runtime and SUSFS is a loadable module driven by ksud.
-    "$COMMON/scripts/config" --file "$OUT/.config" \
-      --enable KSU \
-      --disable KSU_DEBUG \
-      --disable KSU_DISABLE_MANAGER \
-      --disable KSU_DISABLE_POLICY
-    VAR_LABEL="KernelSU-Next"
+    [ "$VARIANT" = sukisu ] && VAR_LABEL="SukiSU-Ultra" || VAR_LABEL="BakaSU-SUSFS"
     ;;
   noksu)
     "$COMMON/scripts/config" --file "$OUT/.config" \
@@ -212,7 +212,7 @@ case "$VARIANT" in
     VAR_LABEL="NoKSU"
     ;;
   *)
-    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|ksunext|noksu)" >&2
+    echo "ERROR: Invalid VARIANT=$VARIANT (expected bakasu|kowsu|ksunext|sukisu|ksu|noksu)" >&2
     exit 1
     ;;
 esac
