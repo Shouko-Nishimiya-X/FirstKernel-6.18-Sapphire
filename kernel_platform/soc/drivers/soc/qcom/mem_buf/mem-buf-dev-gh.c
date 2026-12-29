@@ -328,7 +328,7 @@ int mem_buf_assign_mem_gunyah(u32 op, struct sg_table *sgt,
 		 * memory in that case. Skip the Gunyah step instead of
 		 * failing (and rolling back) the whole assign.
 		 */
-		return 0;
+		return (ret == 0 || ret == -EINVAL) ? 0 : ret;
 
 	gh_sgl = mem_buf_sgt_to_gh_sgl_desc(sgt);
 	if (IS_ERR(gh_sgl))

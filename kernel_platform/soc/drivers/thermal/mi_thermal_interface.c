@@ -368,22 +368,22 @@ static ssize_t _name##_show(struct device *dev,					\
 static ssize_t _name##_store(struct device *dev,				\
 		struct device_attribute *attr, const char *buf, size_t len)	\
 {										\
-	atomic_set(&_name##_val, simple_strtol(buf, NULL, 10));			\
+	int val, ret = kstrtoint(buf, 10, &val); if (ret) return ret; atomic_set(&_name##_val, val);			\
 	return len;								\
 }										\
 static DEVICE_ATTR_RW(_name)
 
 #define MI_THERMAL_STR_ATTR(_name)						\
-static char _name##_buf[BOARD__BUFFER_SIZE];					\
+static DEFINE_MUTEX(_name##_lock); static char _name##_buf[BOARD__BUFFER_SIZE];					\
 static ssize_t _name##_show(struct device *dev,					\
 		struct device_attribute *attr, char *buf)			\
 {										\
-	return sysfs_emit(buf, "%s", _name##_buf);				\
+	ssize_t ret; mutex_lock(&_name##_lock); ret = sysfs_emit(buf, "%s", _name##_buf); mutex_unlock(&_name##_lock); return ret;				\
 }										\
 static ssize_t _name##_store(struct device *dev,				\
 		struct device_attribute *attr, const char *buf, size_t len)	\
 {										\
-	strscpy(_name##_buf, buf, sizeof(_name##_buf));				\
+	mutex_lock(&_name##_lock); strscpy(_name##_buf, buf, sizeof(_name##_buf)); mutex_unlock(&_name##_lock);				\
 	return len;								\
 }										\
 static DEVICE_ATTR_RW(_name)
