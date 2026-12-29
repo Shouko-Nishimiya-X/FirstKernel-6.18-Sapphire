@@ -354,6 +354,62 @@ thermal_board_sensor_temp_store(struct device *dev,
 static DEVICE_ATTR(board_sensor_temp, 0664,
 		thermal_board_sensor_temp_show, thermal_board_sensor_temp_store);
 
+/*
+ * sapphire: values that mi_thermald, the thermal HAL and the init scripts of the
+ * phone exchange through this directory. The kernel only stores them.
+ */
+#define MI_THERMAL_INT_ATTR(_name)						\
+static atomic_t _name##_val = ATOMIC_INIT(0);					\
+static ssize_t _name##_show(struct device *dev,					\
+		struct device_attribute *attr, char *buf)			\
+{										\
+	return sysfs_emit(buf, "%d\n", atomic_read(&_name##_val));		\
+}										\
+static ssize_t _name##_store(struct device *dev,				\
+		struct device_attribute *attr, const char *buf, size_t len)	\
+{										\
+	atomic_set(&_name##_val, simple_strtol(buf, NULL, 10));			\
+	return len;								\
+}										\
+static DEVICE_ATTR_RW(_name)
+
+#define MI_THERMAL_STR_ATTR(_name)						\
+static char _name##_buf[BOARD__BUFFER_SIZE];					\
+static ssize_t _name##_show(struct device *dev,					\
+		struct device_attribute *attr, char *buf)			\
+{										\
+	return sysfs_emit(buf, "%s", _name##_buf);				\
+}										\
+static ssize_t _name##_store(struct device *dev,				\
+		struct device_attribute *attr, const char *buf, size_t len)	\
+{										\
+	strscpy(_name##_buf, buf, sizeof(_name##_buf));				\
+	return len;								\
+}										\
+static DEVICE_ATTR_RW(_name)
+
+MI_THERMAL_INT_ATTR(balance_mode);
+MI_THERMAL_INT_ATTR(market_download_limit);
+MI_THERMAL_INT_ATTR(modem_rate);
+MI_THERMAL_INT_ATTR(modem_level);
+MI_THERMAL_INT_ATTR(modem_limit);
+MI_THERMAL_INT_ATTR(poor_modem_limit);
+MI_THERMAL_INT_ATTR(wifi_limit);
+MI_THERMAL_INT_ATTR(flash_state);
+MI_THERMAL_INT_ATTR(thermal_max_brightness);
+MI_THERMAL_INT_ATTR(board_sensor_temp_comp);
+MI_THERMAL_INT_ATTR(cpu_nolimit_temp);
+MI_THERMAL_STR_ATTR(board_sensor_second_temp);
+MI_THERMAL_STR_ATTR(board_sensor_other_temp);
+MI_THERMAL_STR_ATTR(ambient_sensor_temp);
+
+static ssize_t ambient_sensor_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "ABT-SENSOR");
+}
+static DEVICE_ATTR_RO(ambient_sensor);
+
 static int of_parse_thermal_message(void)
 {
 	struct device_node *np;
@@ -378,6 +434,21 @@ static struct attribute *mi_thermal_dev_attr_group[] = {
 	&dev_attr_boost.attr,
 	&dev_attr_board_sensor.attr,
 	&dev_attr_board_sensor_temp.attr,
+	&dev_attr_balance_mode.attr,
+	&dev_attr_market_download_limit.attr,
+	&dev_attr_modem_rate.attr,
+	&dev_attr_modem_level.attr,
+	&dev_attr_modem_limit.attr,
+	&dev_attr_poor_modem_limit.attr,
+	&dev_attr_wifi_limit.attr,
+	&dev_attr_flash_state.attr,
+	&dev_attr_thermal_max_brightness.attr,
+	&dev_attr_board_sensor_temp_comp.attr,
+	&dev_attr_cpu_nolimit_temp.attr,
+	&dev_attr_board_sensor_second_temp.attr,
+	&dev_attr_board_sensor_other_temp.attr,
+	&dev_attr_ambient_sensor_temp.attr,
+	&dev_attr_ambient_sensor.attr,
 	NULL,
 };
 static const char *get_screen_state_name(int mode)
