@@ -34,7 +34,7 @@ static void wda_svc_config(struct work_struct *work);
 /* **************************************************** */
 #define WDA_SERVICE_ID_V01 0x1A
 #define WDA_SERVICE_VERS_V01 0x01
-#define WDA_TIMEOUT_JF  msecs_to_jiffies(1000)
+#define WDA_TIMEOUT_JF  msecs_to_jiffies(5000)
 
 #define QMI_WDA_SET_POWERSAVE_CONFIG_REQ_V01 0x002D
 #define QMI_WDA_SET_POWERSAVE_CONFIG_RESP_V01 0x002D
@@ -439,7 +439,7 @@ static void wda_svc_config(struct work_struct *work)
 	if (data->restart_state == 1)
 		return;
 
-	rc = wda_set_powersave_config_req(&data->handle, dl_marker);
+	for (int __t = 0; __t < 3; __t++) { rc = wda_set_powersave_config_req(&data->handle, dl_marker); if (rc != -ETIMEDOUT || data->restart_state == 1) break; }
 	if (rc < 0) {
 		pr_err("%s Failed to init service, err[%d]\n", __func__, rc);
 		return;
